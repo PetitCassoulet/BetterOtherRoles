@@ -262,11 +262,17 @@
   <string name="BetterOtherRoles.Role.EvilGuesser.IntroBlurb">Devinez et tirez</string>
   <string name="BetterOtherRoles.Role.EvilGuesser.TabDescription">En réunion, devinez le rôle d'un joueur avec la cible sur sa ligne : juste, il meurt ; faux, vous mourez</string>
   <string name="BetterOtherRoles.Guesser.DeadChat">{0} a deviné le rôle {1} pour {2} !</string>
-  <!-- Evil Guesser Options -->
-  <string name="BetterOtherRoles.Option.EvilGuesser.NumberOfShots">Nombre de tirs</string>
-  <string name="BetterOtherRoles.Option.EvilGuesser.MultipleShotsPerMeeting">Plusieurs tirs par réunion</string>
-  <string name="BetterOtherRoles.Option.EvilGuesser.KillsThroughShield">Les tirs ignorent le bouclier</string>
-  <string name="BetterOtherRoles.Option.EvilGuesser.CanGuessSpy">Peut deviner l'Espion</string>
+  <!-- Guesser (Nice or Evil) - Mixed Roles -->
+  <string name="BetterOtherRoles.RoleGroup.Mixed">Rôles mixtes</string>
+  <string name="BetterOtherRoles.Role.Guesser">Guesser</string>
+  <!-- Guesser Options -->
+  <string name="BetterOtherRoles.Option.Guesser.ImpostorChance">Chance que le Guesser soit imposteur</string>
+  <string name="BetterOtherRoles.Option.Guesser.BothChance">Chance des deux Guessers</string>
+  <string name="BetterOtherRoles.Option.Guesser.NumberOfShots">Nombre de tirs</string>
+  <string name="BetterOtherRoles.Option.Guesser.MultipleShotsPerMeeting">Plusieurs tirs par réunion</string>
+  <string name="BetterOtherRoles.Option.Guesser.KillsThroughShield">Les tirs ignorent le bouclier</string>
+  <string name="BetterOtherRoles.Option.Guesser.EvilCanGuessSpy">Le Devin maléfique peut deviner l'Espion</string>
+  <string name="BetterOtherRoles.Option.Guesser.CantGuessSnitchTasksDone">Ne peut pas deviner la Balance qui a fini ses tâches</string>
   <!-- Ninja - Impostor Killing -->
   <string name="BetterOtherRoles.Role.Ninja">Ninja</string>
   <string name="BetterOtherRoles.Role.Ninja.IntroBlurb">Marquez un joueur, puis assassinez-le</string>
@@ -582,7 +588,6 @@
   <string name="BetterOtherRoles.Option.Snitch.TargetsKillers">Les tueurs</string>
   <string name="BetterOtherRoles.Option.Snitch.Arrows">Flèches vers les cibles (tâches finies)</string>
   <string name="BetterOtherRoles.Option.Snitch.RedNames">Noms des cibles en rouge (tâches finies)</string>
-  <string name="BetterOtherRoles.Option.Snitch.CantBeGuessedTasksDone">Les Guessers ne peuvent plus la deviner une fois ses tâches finies</string>
   <!-- Spy - Crewmate Support -->
   <string name="BetterOtherRoles.Role.Spy">Espion</string>
   <string name="BetterOtherRoles.Role.Spy.IntroBlurb">Semez la confusion chez les [color=#FF1919FF]Imposteurs[/color]</string>
@@ -617,10 +622,6 @@
   <string name="BetterOtherRoles.Role.NiceGuesser">Devin</string>
   <string name="BetterOtherRoles.Role.NiceGuesser.IntroBlurb">Devinez et tirez</string>
   <string name="BetterOtherRoles.Role.NiceGuesser.TabDescription">En réunion, devinez le rôle d'un joueur avec la cible sur sa ligne : juste, il meurt ; faux, vous mourez</string>
-  <!-- Nice Guesser Options -->
-  <string name="BetterOtherRoles.Option.NiceGuesser.NumberOfShots">Nombre de tirs</string>
-  <string name="BetterOtherRoles.Option.NiceGuesser.MultipleShotsPerMeeting">Plusieurs tirs par réunion</string>
-  <string name="BetterOtherRoles.Option.NiceGuesser.KillsThroughShield">Les tirs ignorent le bouclier</string>
   <!-- Medium - Crewmate Investigative -->
   <string name="BetterOtherRoles.Role.Medium">Médium</string>
   <string name="BetterOtherRoles.Role.Medium.IntroBlurb">Interrogez les âmes des morts</string>

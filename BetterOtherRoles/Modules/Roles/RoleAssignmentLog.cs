@@ -1,7 +1,10 @@
 using AmongUs.GameOptions;
 using BetterOtherRoles.Modules.Admin;
 using BetterOtherRoles.Options;
+using BetterOtherRoles.Options.Roles.Mixed;
 using BetterOtherRoles.Roles;
+using BetterOtherRoles.Roles.Crewmate;
+using BetterOtherRoles.Roles.Impostor;
 using MiraAPI.GameOptions;
 using MiraAPI.Roles;
 
@@ -55,10 +58,20 @@ public static class RoleAssignmentLog
             var managed = GetManagedRole(role.Role);
             if (managed.IsDead || role.Role is RoleTypes.Crewmate or RoleTypes.Impostor) continue;
 
+            // The Evil Guesser comes from the Guesser (the Nice Guesser entry), logged below.
+            if (managed is EvilGuesserRole) continue;
+
             var chance = roleOptions.GetChancePerGame(role.Role);
             var count = roleOptions.GetNumPerGame(role.Role);
             if (chance > 0 && count > 0)
                 Info($"Role chance: {BorRoleSelector.GetFaction(managed)},{GetRoleName(managed)},{chance}%,x{count}");
+
+            if (managed is NiceGuesserRole && chance > 0 && count > 0)
+            {
+                var guesserOptions = OptionGroupSingleton<GuesserOptions>.Instance;
+                Info($"Role chance: Guesser impostor {guesserOptions.ImpostorChance.Value}%, both Guessers {guesserOptions.BothChance.Value}%");
+                continue;
+            }
 
             if (managed is IHasDependentRole { DependentRoleId: { } dependentId, DependentRoleChance: > 0 } mainRole && chance > 0 && count > 0)
             {

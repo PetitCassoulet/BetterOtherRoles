@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using AmongUs.GameOptions;
 using BetterOtherRoles.Assets;
+using BetterOtherRoles.Modules.Roles;
 using BetterOtherRoles.Options.Roles.Crewmate;
 using BetterOtherRoles.Roles.Crewmate;
 using HarmonyLib;
@@ -85,6 +86,7 @@ public static class RoleGuidePatches
         /// <summary>
         ///     The Deputy is not drawn by MiraAPI (count 0), it comes with the Sheriff: show its real values,
         ///     taken from the Sheriff options (1 at DeputyChance %, when the Sheriff has a Deputy).
+        ///     Same for the Guessers, which come from the Guesser setting (<see cref="BorGuesserSpawn"/>).
         /// </summary>
         [HarmonyPatch("ComputeCounts")]
         [HarmonyPostfix]
@@ -92,16 +94,34 @@ public static class RoleGuidePatches
         {
             var traverse = Traverse.Create(entry);
             var role = traverse.Property("Role").GetValue<RoleBehaviour>();
-            if (role == null || (ushort)role.Role != RoleId.Get<DeputyRole>()) return;
+            if (role == null) return;
 
-            // Only with a Sheriff that can be drawn.
-            var roleOptions = GameOptionsManager.Instance.CurrentGameOptions.RoleOptions;
-            var sheriff = (RoleTypes)RoleId.Get<SheriffRole>();
-            var hasSheriff = roleOptions.GetNumPerGame(sheriff) > 0 && roleOptions.GetChancePerGame(sheriff) > 0;
-            var options = OptionGroupSingleton<SheriffOptions>.Instance;
-            var amount = options.HasDeputy && hasSheriff ? 1 : 0;
-            var chance = amount > 0 ? (int)options.DeputyChance.Value : 0;
-            Info($"[Deputy] guide counts: Sheriff drawn {hasSheriff}, has Deputy {options.HasDeputy}: {amount} at {chance} %"); // Development Debug Log
+            int amount;
+            int chance;
+            if (BorGuesserSpawn.IsGuesser(role))
+            {
+                // Both Guessers come from the Guesser setting (the Nice Guesser entry), at the Guesser chance.
+                var canSpawn = role is NiceGuesserRole ? BorGuesserSpawn.CanBeNice : BorGuesserSpawn.CanBeEvil;
+                amount = canSpawn ? 1 : 0;
+                chance = amount > 0 ? BorGuesserSpawn.Chance : 0;
+                Info($"[Guesser] guide counts: {role.GetType().Name} {amount} at {chance} %"); // Development Debug Log
+            }
+            else if ((ushort)role.Role == RoleId.Get<DeputyRole>())
+            {
+                // Only with a Sheriff that can be drawn.
+                var roleOptions = GameOptionsManager.Instance.CurrentGameOptions.RoleOptions;
+                var sheriff = (RoleTypes)RoleId.Get<SheriffRole>();
+                var hasSheriff = roleOptions.GetNumPerGame(sheriff) > 0 && roleOptions.GetChancePerGame(sheriff) > 0;
+                var options = OptionGroupSingleton<SheriffOptions>.Instance;
+                amount = options.HasDeputy && hasSheriff ? 1 : 0;
+                chance = amount > 0 ? (int)options.DeputyChance.Value : 0;
+                Info($"[Deputy] guide counts: Sheriff drawn {hasSheriff}, has Deputy {options.HasDeputy}: {amount} at {chance} %"); // Development Debug Log
+            }
+            else
+            {
+                return;
+            }
+
             var canShow = (bool)ShouldShowPanelMethod.Invoke(null, [null, amount == 0 || chance == 0, false])!;
 
             traverse.Property("Amount").SetValue(amount);

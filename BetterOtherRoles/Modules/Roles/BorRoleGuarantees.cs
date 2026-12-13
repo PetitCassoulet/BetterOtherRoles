@@ -6,6 +6,8 @@ using BetterOtherRoles.Modules.Commands.Debug;
 using BetterOtherRoles.Modules.Spectators;
 using BetterOtherRoles.Options;
 using BetterOtherRoles.Roles;
+using BetterOtherRoles.Roles.Crewmate;
+using BetterOtherRoles.Roles.Impostor;
 using HarmonyLib;
 using Hazel;
 using MiraAPI.GameOptions;
@@ -229,6 +231,8 @@ public static class BorRoleGuarantees
     {
         var options = GameOptionsManager.Instance.CurrentGameOptions.RoleOptions;
         if (!CustomRoleUtils.CanSpawnOnCurrentMode(role)) return 0;
+        if (role is NiceGuesserRole) return BorGuesserSpawn.CanBeNice ? 1 : 0;
+        if (role is EvilGuesserRole) return BorGuesserSpawn.CanBeEvil ? 1 : 0;
         if (GetMain(role) is { } main) return MaxCount(main) > 0 ? 1 : 0;
 
         return options.GetChancePerGame(role.Role) > 0 ? options.GetNumPerGame(role.Role) : 0;

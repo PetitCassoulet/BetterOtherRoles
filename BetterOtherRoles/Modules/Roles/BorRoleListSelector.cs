@@ -1,5 +1,7 @@
 using BetterOtherRoles.Options;
 using BetterOtherRoles.Roles;
+using BetterOtherRoles.Roles.Crewmate;
+using BetterOtherRoles.Roles.Impostor;
 using MiraAPI.GameOptions;
 using MiraAPI.Roles;
 
@@ -16,7 +18,10 @@ namespace BetterOtherRoles.Modules.Roles;
 ///       filled when a role of its category is left.
 ///     - Exclusive roles (<see cref="IExclusiveRole"/>): a chosen role blocks the roles it cannot be with.
 ///     - Dependent roles (<see cref="IHasDependentRole"/>, the Deputy): when the main role comes out, the dependent role
-///       (with its chance) takes a crewmate slot not filled yet, the broadest one.
+///       (with its chance) takes a slot of its faction not filled yet, the broadest one; an impostor one, once the
+///       impostor slots are filled, takes a plain impostor place or replaces the role of an impostor slot it fits.
+///     - The Guesser draws its faction first (Crew Killing or Impostor Killing), and brings the Guesser of the other
+///       faction as a dependent role (<see cref="BorGuesserSpawn"/>).
 /// </summary>
 public static class BorRoleListSelector
 {
@@ -55,6 +60,13 @@ public static class BorRoleListSelector
         RoleListSlot.NonImpostor, RoleListSlot.CrewRandom, RoleListSlot.CrewSpecial, RoleListSlot.CrewCommon,
         RoleListSlot.CrewKilling, RoleListSlot.CrewPower, RoleListSlot.CrewInvestigative, RoleListSlot.CrewProtective,
         RoleListSlot.CrewSupport,
+    ];
+
+    // Impostor slots a dependent role can take, the broadest first.
+    private static readonly RoleListSlot[] ImpostorDependentSlots =
+    [
+        RoleListSlot.ImpostorRandom, RoleListSlot.ImpostorSpecial, RoleListSlot.ImpostorCommon, RoleListSlot.ImpostorKilling,
+        RoleListSlot.ImpostorPower, RoleListSlot.ImpostorConcealing, RoleListSlot.ImpostorSupport,
     ];
 
     private static readonly RoleListSlot[] ImpostorSlots =
@@ -123,8 +135,7 @@ public static class BorRoleListSelector
 
         var available = GetAvailableRoles(impostorCount);
         Info($"[RoleList] Available roles: [{string.Join(", ", available.Select(x => $"{x.RoleId}:{x.Alignment}:{x.Chance}%"))}]");
-        var impostorRoles = new List<ushort>();
-        var crewmateRoles = new List<ushort>();
+        var picks = new RoleListPicks();
 
         foreach (var (slot, fallback) in FillOrder)
         {
@@ -136,7 +147,13 @@ public static class BorRoleListSelector
                     Info($"[RoleList] Slot {slot}: no role left, fallback {fallback?.ToString() ?? "plain role"}");
                     // Nothing left in this category: the broader one, or the plain role.
                     if (fallback is { } broader)
+                    {
                         slots.Add(broader);
+                    }
+                    else if (IsImpostorSlot(slot))
+                    {
+                        picks.PlainImpostors++;
+                    }
 
                     continue;
                 }
@@ -144,14 +161,14 @@ public static class BorRoleListSelector
                 var chosen = Draw(candidates);
                 Info($"[RoleList] Slot {slot}: role {chosen.RoleId} ({chosen.Alignment}, {chosen.Chance}%) drawn among {candidates.Count}");
                 available.Remove(chosen);
-                (IsImpostorSlot(slot) ? impostorRoles : crewmateRoles).Add(chosen.RoleId);
+                picks.Add(slot, chosen.RoleId);
                 Block(available, chosen.RoleId);
-                AddDependentRole(available, slots, crewmateRoles, chosen.RoleId);
+                AddDependentRole(available, slots, picks, chosen.RoleId);
             }
         }
 
-        Info($"[RoleList] Roles selected: impostors [{string.Join(", ", impostorRoles)}], others [{string.Join(", ", crewmateRoles)}]");
-        return (impostorRoles, crewmateRoles);
+        Info($"[RoleList] Roles selected: impostors [{string.Join(", ", picks.Impostors)}], others [{string.Join(", ", picks.Crewmates)}]");
+        return (picks.Impostors, picks.Crewmates);
     }
 
     private static List<RoleListSlot> GetSlots(int players)
@@ -234,8 +251,21 @@ public static class BorRoleListSelector
             if (role is not IBorRole borRole || role.IsDead || !CustomRoleUtils.CanSpawnOnCurrentMode(role)) continue;
             if (role is ISpawnConditionRole condition && !condition.CanSpawn(impostorCount)) continue;
 
+            // The Evil Guesser only comes from the Guesser (the Nice Guesser entry), whose faction is drawn first.
+            if (role is EvilGuesserRole) continue;
+
             var chance = roleOptions.GetChancePerGame(role.Role);
             if (chance <= 0) continue;
+
+            if (role is NiceGuesserRole)
+            {
+                if (roleOptions.GetNumPerGame(role.Role) <= 0) continue;
+
+                var guesserId = BorGuesserSpawn.RollRoleId();
+                var alignment = BorRoleSelector.GetModRole(guesserId) is IBorRole guesser ? guesser.Alignment : borRole.Alignment;
+                roles.Add((guesserId, chance, alignment));
+                continue;
+            }
 
             for (var i = 0; i < roleOptions.GetNumPerGame(role.Role); i++)
             {
@@ -306,30 +336,97 @@ public static class BorRoleListSelector
         available.RemoveAll(x => x.RoleId != roleId && BorRoleSelector.GetModRole(x.RoleId) is { } other && BorRoleSelector.AreExclusive(role, other));
     }
 
+    // The role that comes with the chosen one (the Deputy, the Guesser of the other faction), at its chance, takes a
+    // slot of its faction not filled yet, the broadest one. The impostor slots are filled first, so an impostor
+    // companion (the Evil Guesser of a Nice Guesser) usually finds none: it takes a plain impostor place (slot left
+    // without a role), otherwise it replaces the role of the broadest impostor slot that fits its alignment (Impostor
+    // Random, Special, then Killing for the Evil Guesser); the slots of another category are never touched.
     private static void AddDependentRole(
         List<(ushort RoleId, int Chance, BorRoleAlignment Alignment)> available,
         List<RoleListSlot> slots,
-        List<ushort> crewmateRoles,
+        RoleListPicks picks,
         ushort roleId)
     {
-        if (BorRoleSelector.GetModRole(roleId) is not IHasDependentRole { DependentRoleId: { } dependentId } mainRole ||
-            mainRole.DependentRoleChance <= 0 || BorRoleSelector.GetModRole(dependentId) is not { } dependent ||
-            dependent.IsImpostor || BorRoleSelector.NextInt(100) >= mainRole.DependentRoleChance)
+        if (!BorGuesserSpawn.TryGetCompanion(roleId, out var dependentId, out var chance) ||
+            BorRoleSelector.GetModRole(dependentId) is not { } dependent ||
+            picks.Impostors.Contains(dependentId) || (BorGuesserSpawn.IsGuesser(dependent) && picks.Crewmates.Contains(dependentId)) ||
+            BorRoleSelector.NextInt(100) >= chance)
             return;
 
         // A role exclusive with the dependent one is already in the game.
-        var chosen = crewmateRoles.Select(BorRoleSelector.GetModRole).Where(x => x != null);
+        var chosen = picks.Impostors.Concat(picks.Crewmates).Select(BorRoleSelector.GetModRole).Where(x => x != null);
         if (chosen.Any(x => x != null && BorRoleSelector.AreExclusive(dependent, x))) return;
 
-        foreach (var slot in DependentSlots)
+        foreach (var slot in dependent.IsImpostor ? ImpostorDependentSlots : DependentSlots)
         {
             if (slots.Remove(slot))
             {
                 Info($"[RoleList] Dependent role {dependentId} of role {roleId} added in place of slot {slot}");
-                crewmateRoles.Add(dependentId);
+                picks.Add(slot, dependentId);
                 Block(available, dependentId);
                 return;
             }
+        }
+
+        if (dependent.IsImpostor && dependent is IBorRole borDependent && TryPlaceImpostor(picks, dependentId, borDependent.Alignment))
+        {
+            Block(available, dependentId);
+            return;
+        }
+
+        Info($"[RoleList] Dependent role {dependentId} of role {roleId}: no free slot of its faction"); // Development Debug Log
+    }
+
+    // An impostor companion once the impostor slots are filled: a plain impostor place, otherwise the role of the
+    // broadest impostor slot of its alignment, replaced.
+    private static bool TryPlaceImpostor(RoleListPicks picks, ushort roleId, BorRoleAlignment alignment)
+    {
+        if (picks.PlainImpostors > 0)
+        {
+            picks.PlainImpostors--;
+            picks.Impostors.Add(roleId);
+            picks.ImpostorPickSlots.Add(RoleListSlot.ImpostorRandom);
+            Info($"[RoleList] Dependent role {roleId} takes a plain impostor place"); // Development Debug Log
+            return true;
+        }
+
+        foreach (var slot in ImpostorDependentSlots.Where(x => Matches(x, alignment)))
+        {
+            var index = picks.ImpostorPickSlots.IndexOf(slot);
+            if (index < 0) continue;
+
+            Info($"[RoleList] Dependent role {roleId} replaces role {picks.Impostors[index]} of slot {slot}"); // Development Debug Log
+            picks.Impostors[index] = roleId;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     The roles chosen in the role list: the impostor ones with the slot that gave them, the other ones, and the
+    ///     impostor slots left without a role (plain impostors).
+    /// </summary>
+    private sealed class RoleListPicks
+    {
+        public List<ushort> Impostors { get; } = [];
+
+        public List<RoleListSlot> ImpostorPickSlots { get; } = [];
+
+        public List<ushort> Crewmates { get; } = [];
+
+        public int PlainImpostors { get; set; }
+
+        public void Add(RoleListSlot slot, ushort roleId)
+        {
+            if (!IsImpostorSlot(slot))
+            {
+                Crewmates.Add(roleId);
+                return;
+            }
+
+            Impostors.Add(roleId);
+            ImpostorPickSlots.Add(slot);
         }
     }
 

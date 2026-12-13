@@ -5,8 +5,8 @@ using BetterOtherRoles.Modifiers.Universal;
 using BetterOtherRoles.Modules.Debug;
 using BetterOtherRoles.Modules.Meeting;
 using BetterOtherRoles.Modules.Spectators;
-using BetterOtherRoles.Options.Roles.Crewmate;
-using BetterOtherRoles.Options.Roles.Impostor;
+using BetterOtherRoles.Modules.Roles;
+using BetterOtherRoles.Options.Roles.Mixed;
 using BetterOtherRoles.Patches.Roles;
 using BetterOtherRoles.Roles;
 using BetterOtherRoles.Roles.Crewmate;
@@ -54,23 +54,12 @@ public static class BorGuesser
     /// <returns>The settings, or null.</returns>
     public static BorGuesserSettings? GetSettings(PlayerControl player)
     {
-        if (!player || player.Data == null || player.Data.IsDead) return null;
+        if (!player || player.Data == null || player.Data.IsDead || !BorGuesserSpawn.IsGuesser(player.Data.Role)) return null;
 
-        if (player.Data.Role is EvilGuesserRole)
-        {
-            var options = OptionGroupSingleton<EvilGuesserOptions>.Instance;
-            return new BorGuesserSettings((int)options.NumberOfShots.Value, options.MultipleShotsPerMeeting, options.KillsThroughShield,
-                options.CanGuessSpy);
-        }
-
-        if (player.Data.Role is NiceGuesserRole)
-        {
-            var options = OptionGroupSingleton<NiceGuesserOptions>.Instance;
-            return new BorGuesserSettings((int)options.NumberOfShots.Value, options.MultipleShotsPerMeeting.Value, options.KillsThroughShield.Value,
-                true);
-        }
-
-        return null;
+        // Both Guessers share the Guesser settings; only the Evil Guesser may be kept from guessing the Spy.
+        var options = OptionGroupSingleton<GuesserOptions>.Instance;
+        return new BorGuesserSettings((int)options.NumberOfShots.Value, options.MultipleShotsPerMeeting.Value, options.KillsThroughShield.Value,
+            player.Data.Role is NiceGuesserRole || options.EvilCanGuessSpy.Value);
     }
 
     /// <summary>
@@ -96,7 +85,8 @@ public static class BorGuesser
     ///     Roles shown in the guess list: Crewmate, Impostor and the mod roles that can spawn (chance and count above 0,
     ///     with the roles that come with them, the spawn condition of the role met), without the role of the guesser.
     ///     As in BetterOtherRoles 1.7.1 (MeetingPatch): the Spy only if the guesser may guess it, the Snitch not once a
-    ///     Snitch has done all its tasks (<see cref="SnitchOptions.CantBeGuessedTasksDone"/>).
+    ///     Snitch has done all its tasks (<see cref="GuesserOptions.CantGuessSnitchTasksDone"/>). The Guessers come from
+    ///     the Guesser setting (<see cref="BorGuesserSpawn"/>), not from their own chance.
     /// </summary>
     /// <param name="guesser">The guesser.</param>
     /// <returns>The roles.</returns>
@@ -106,7 +96,7 @@ public static class BorGuesser
         var own = guesser.Data.Role.Role;
         var settings = GetSettings(guesser);
         var impostors = PlayerControl.AllPlayerControls.ToArray().Count(x => x && Patches.Roles.AliveRolePatches.GetRole(x) is { IsImpostor: true });
-        var hideSnitch = OptionGroupSingleton<SnitchOptions>.Instance.CantBeGuessedTasksDone.Value && Roles.BorSnitch.AnySnitchTasksDone();
+        var hideSnitch = OptionGroupSingleton<GuesserOptions>.Instance.CantGuessSnitchTasksDone.Value && Roles.BorSnitch.AnySnitchTasksDone();
         Info($"[Guesser] Snitch in the guess list: {!hideSnitch}"); // Development Debug Log
         var ids = new HashSet<RoleTypes> { RoleTypes.Crewmate, RoleTypes.Impostor };
         foreach (var role in CustomRoleManager.CustomRoleBehaviours)
@@ -116,6 +106,14 @@ public static class BorGuesser
             if (role is ISpawnConditionRole condition && !condition.CanSpawn(impostors)) continue;
             if (role is SpyRole && settings is { CanGuessSpy: false }) continue;
             if (role is SnitchRole && hideSnitch) continue;
+            if (BorGuesserSpawn.IsGuesser(role))
+            {
+                if (role is NiceGuesserRole ? BorGuesserSpawn.CanBeNice : BorGuesserSpawn.CanBeEvil)
+                    ids.Add(role.Role);
+
+                continue;
+            }
+
             if (roleOptions.GetChancePerGame(role.Role) <= 0 || roleOptions.GetNumPerGame(role.Role) <= 0) continue;
 
             ids.Add(role.Role);

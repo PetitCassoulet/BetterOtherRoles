@@ -1,4 +1,6 @@
 using BetterOtherRoles.Roles;
+using BetterOtherRoles.Roles.Crewmate;
+using BetterOtherRoles.Roles.Impostor;
 using MiraAPI.Roles;
 
 namespace BetterOtherRoles.Modules.Roles;
@@ -20,6 +22,8 @@ public enum BorFaction
 ///     at random among the ones with a free slot and a role left. Neutrals and crewmates share the non-impostor players.
 ///     Exclusive roles (<see cref="IExclusiveRole"/>): each assigned role blocks the roles it cannot be with,
 ///     even at 100 % (blocked role pairings of BetterOtherRoles 1.7.1).
+///     The Guesser draws its faction first, then comes in the draw of that faction; the Guesser of the other faction
+///     comes with it as the Deputy with the Sheriff (<see cref="BorGuesserSpawn"/>).
 /// </summary>
 public static class BorRoleSelector
 {
@@ -92,19 +96,25 @@ public static class BorRoleSelector
             if (role is not ICustomRole || role.IsDead || !CustomRoleUtils.CanSpawnOnCurrentMode(role)) continue;
             if (role is ISpawnConditionRole condition && !condition.CanSpawn(impostorPlayers)) continue;
 
+            // The Evil Guesser only comes from the Guesser (the Nice Guesser entry), whose faction is drawn first.
+            if (role is EvilGuesserRole) continue;
+
             var chance = roleOptions.GetChancePerGame(role.Role);
             if (chance <= 0) continue;
 
-            var faction = GetFaction(role);
-            for (var i = 0; i < roleOptions.GetNumPerGame(role.Role); i++)
+            var isGuesser = role is NiceGuesserRole;
+            var count = isGuesser ? Math.Min(1, roleOptions.GetNumPerGame(role.Role)) : roleOptions.GetNumPerGame(role.Role);
+            for (var i = 0; i < count; i++)
             {
+                var roleId = isGuesser ? BorGuesserSpawn.RollRoleId() : (ushort)role.Role;
+                var faction = GetFaction(GetModRole(roleId) ?? role);
                 if (chance >= 100)
                 {
-                    ensured[faction].Add((ushort)role.Role);
+                    ensured[faction].Add(roleId);
                 }
                 else
                 {
-                    AddTicket(faction, (ushort)role.Role, chance);
+                    AddTicket(faction, roleId, chance);
                 }
             }
         }
@@ -158,7 +168,8 @@ public static class BorRoleSelector
             return available.Count > 0;
         }
 
-        void Select(BorFaction faction, ushort roleId)
+        // A role that comes with another one (Deputy, Guesser of the other faction) does not bring a role in turn.
+        void Select(BorFaction faction, ushort roleId, bool isCompanion = false)
         {
             Info($"[Assign] selected {Name(roleId)} ({faction}), slots left {slots[faction] - 1}");
             selected[faction].Add(roleId);
@@ -166,20 +177,29 @@ public static class BorRoleSelector
             playersLeft[faction == BorFaction.Impostor]--;
             Block(roleId);
 
-            if (GetModRole(roleId) is not IHasDependentRole { DependentRoleId: { } dependentId } mainRole ||
-                mainRole.DependentRoleChance <= 0 || blocked.Contains(dependentId) ||
-                GetModRole(dependentId) is not { } dependent)
+            if (isCompanion || !BorGuesserSpawn.TryGetCompanion(roleId, out var companionId, out var companionChance) ||
+                blocked.Contains(companionId) || GetModRole(companionId) is not { } companion)
                 return;
 
-            var dependentFaction = GetFaction(dependent);
-            Info($"[Assign] dependent role {Name(dependentId)} of {Name(roleId)}: chance {mainRole.DependentRoleChance} %, slot in {dependentFaction}: {HasSlot(dependentFaction)}");
-            if (mainRole.DependentRoleChance < 100)
+            // One Guesser of each faction at most: a Guesser drawn from its companion ticket does not bring the first one again.
+            if (BorGuesserSpawn.IsGuesser(companion) && selected.Values.Any(x => x.Contains(companionId)))
+                return;
+
+            var companionFaction = GetFaction(companion);
+            Info($"[Assign] dependent role {Name(companionId)} of {Name(roleId)}: chance {companionChance} %, slot in {companionFaction}: {HasSlot(companionFaction)}");
+            if (companionChance < 100)
             {
-                AddTicket(dependentFaction, dependentId, mainRole.DependentRoleChance);
+                AddTicket(companionFaction, companionId, companionChance);
             }
-            else if (HasSlot(dependentFaction))
+            else if (HasSlot(companionFaction))
             {
-                Select(dependentFaction, dependentId);
+                Select(companionFaction, companionId, true);
+            }
+            else
+            {
+                // No slot yet: kept with the 100 % roles, for the slots given later (Fill Crewmate Roles).
+                ensured[companionFaction].Add(companionId);
+                Info($"[Assign] {Name(companionId)} waits for a free slot in {companionFaction}"); // Development Debug Log
             }
         }
 

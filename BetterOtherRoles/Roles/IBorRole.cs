@@ -20,6 +20,16 @@ public interface IBorRole : ICustomRole
         Team == ModdedRoleTeams.Custom ? TeamIntroConfiguration.Neutral with { IntroTeamDescription = string.Empty } : null;
 
     /// <summary>
+    ///     Gets the section of the role in the Roles tab: the crewmate one before the mixed roles (<see cref="BorRoleGroups"/>).
+    /// </summary>
+    RoleOptionsGroup ICustomRole.RoleOptionsGroup => Team switch
+    {
+        ModdedRoleTeams.Crewmate => BorRoleGroups.Crewmate,
+        ModdedRoleTeams.Impostor => RoleOptionsGroup.Impostor,
+        _ => RoleOptionsGroup.Neutral,
+    };
+
+    /// <summary>
     ///     Gets the alignment of the role inside its faction, for the role list slots.
     /// </summary>
     BorRoleAlignment Alignment { get; }

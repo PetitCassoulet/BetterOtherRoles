@@ -58,12 +58,6 @@ public sealed class SnitchOptions : AbstractRoleOptionGroup<SnitchRole>
     public ModdedToggleOption RedNames { get; } = new("BetterOtherRoles.Option.Snitch.RedNames", false);
 
     /// <summary>
-    ///     Gets whether the Snitch leaves the guess list of every guesser once a Snitch has done all its tasks
-    ///     (BetterOtherRoles 1.7.1 id 318, an option of the guessers there).
-    /// </summary>
-    public ModdedToggleOption CantBeGuessedTasksDone { get; } = new("BetterOtherRoles.Option.Snitch.CantBeGuessedTasksDone", true);
-
-    /// <summary>
     ///     Brings <see cref="LeftTasksForReveal"/> down to the tasks of the game (the host only: it sends the option to the
     ///     others). Called when it changes, and when a number of tasks changes (<see cref="Patches.Options.TaskRangePatches"/>).
     /// </summary>

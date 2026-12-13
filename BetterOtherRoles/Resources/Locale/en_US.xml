@@ -262,11 +262,17 @@
   <string name="BetterOtherRoles.Role.EvilGuesser.IntroBlurb">Guess and shoot</string>
   <string name="BetterOtherRoles.Role.EvilGuesser.TabDescription">In a meeting, guess the role of a player with the target on their line: right, they die; wrong, you die</string>
   <string name="BetterOtherRoles.Guesser.DeadChat">{0} guessed the role {1} for {2}!</string>
-  <!-- Evil Guesser Options -->
-  <string name="BetterOtherRoles.Option.EvilGuesser.NumberOfShots">Number Of Shots</string>
-  <string name="BetterOtherRoles.Option.EvilGuesser.MultipleShotsPerMeeting">Can Shoot Multiple Times Per Meeting</string>
-  <string name="BetterOtherRoles.Option.EvilGuesser.KillsThroughShield">Guesses Ignore The Shield</string>
-  <string name="BetterOtherRoles.Option.EvilGuesser.CanGuessSpy">Evil Guesser Can Guess The Spy</string>
+  <!-- Guesser (Nice or Evil) - Mixed Roles -->
+  <string name="BetterOtherRoles.RoleGroup.Mixed">Mixed Roles</string>
+  <string name="BetterOtherRoles.Role.Guesser">Guesser</string>
+  <!-- Guesser Options -->
+  <string name="BetterOtherRoles.Option.Guesser.ImpostorChance">Chance That The Guesser Is An Impostor</string>
+  <string name="BetterOtherRoles.Option.Guesser.BothChance">Both Guesser Spawn Rate</string>
+  <string name="BetterOtherRoles.Option.Guesser.NumberOfShots">Guesser Number Of Shots</string>
+  <string name="BetterOtherRoles.Option.Guesser.MultipleShotsPerMeeting">Guesser Can Shoot Multiple Times Per Meeting</string>
+  <string name="BetterOtherRoles.Option.Guesser.KillsThroughShield">Guesses Ignore The Shield</string>
+  <string name="BetterOtherRoles.Option.Guesser.EvilCanGuessSpy">Evil Guesser Can Guess The Spy</string>
+  <string name="BetterOtherRoles.Option.Guesser.CantGuessSnitchTasksDone">Guesser Can't Guess Snitch When Tasks Completed</string>
   <!-- Ninja - Impostor Killing -->
   <string name="BetterOtherRoles.Role.Ninja">Ninja</string>
   <string name="BetterOtherRoles.Role.Ninja.IntroBlurb">Mark a player, then assassinate it</string>
@@ -582,7 +588,6 @@
   <string name="BetterOtherRoles.Option.Snitch.TargetsKillers">Killing Players</string>
   <string name="BetterOtherRoles.Option.Snitch.Arrows">Arrows To The Targets (Tasks Done)</string>
   <string name="BetterOtherRoles.Option.Snitch.RedNames">Targets' Names In Red (Tasks Done)</string>
-  <string name="BetterOtherRoles.Option.Snitch.CantBeGuessedTasksDone">Guessers Can't Guess The Snitch When Tasks Completed</string>
   <!-- Spy - Crewmate Support -->
   <string name="BetterOtherRoles.Role.Spy">Spy</string>
   <string name="BetterOtherRoles.Role.Spy.IntroBlurb">Confuse the [color=#FF1919FF]Impostors[/color]</string>
@@ -617,10 +622,6 @@
   <string name="BetterOtherRoles.Role.NiceGuesser">Nice Guesser</string>
   <string name="BetterOtherRoles.Role.NiceGuesser.IntroBlurb">Guess and shoot</string>
   <string name="BetterOtherRoles.Role.NiceGuesser.TabDescription">In a meeting, guess the role of a player with the target on their line: right, they die; wrong, you die</string>
-  <!-- Nice Guesser Options -->
-  <string name="BetterOtherRoles.Option.NiceGuesser.NumberOfShots">Number Of Shots</string>
-  <string name="BetterOtherRoles.Option.NiceGuesser.MultipleShotsPerMeeting">Can Shoot Multiple Times Per Meeting</string>
-  <string name="BetterOtherRoles.Option.NiceGuesser.KillsThroughShield">Guesses Ignore The Shield</string>
   <!-- Medium - Crewmate Investigative -->
   <string name="BetterOtherRoles.Role.Medium">Medium</string>
   <string name="BetterOtherRoles.Role.Medium.IntroBlurb">Question the souls of the dead to gain information</string>
