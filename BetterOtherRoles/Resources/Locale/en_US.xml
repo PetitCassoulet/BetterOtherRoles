@@ -1223,6 +1223,10 @@ Install the same version as the host.</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummaryDescription">How the summary is shown on the end game screen: hidden, in two columns (without the killer's name) or as a full list on the left. The summary button, right of "Quit", also goes from one to the next.</string>
   <string name="BetterOtherRoles.LocalSettings.HoldToDouse">Arsonist: Hold To Douse</string>
   <string name="BetterOtherRoles.LocalSettings.HoldToDouseDescription">As the Arsonist, keep the button (or key) held down for the whole douse: letting go cancels it. Off: one press is enough, as in BetterOtherRoles 1.7.1.</string>
+  <string name="BetterOtherRoles.LocalSettings.TaskListOpenAtStart">Task List Open At Start</string>
+  <string name="BetterOtherRoles.LocalSettings.TaskListOpenAtStartDescription">The task list is open at the start of a game. Off: it starts closed.</string>
+  <string name="BetterOtherRoles.LocalSettings.RoleTabOpenAtStart">Role Tab Open At Start</string>
+  <string name="BetterOtherRoles.LocalSettings.RoleTabOpenAtStartDescription">The tab of your role is open at the start of a game, and after a change of role. Off: it starts closed.</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummary.Hidden">Hidden</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummary.Split">Two Columns</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummary.LeftSide">List On The Left</string>

@@ -410,6 +410,28 @@ public class BorLocalSettingsTab(ConfigFile config) : LocalSettingsTab(config)
         "HoldToDouse",
         false,
         "The Arsonist keeps the douse button held down while dousing.");
+
+    /// <summary>
+    ///     Gets whether the task list is open at the start of a game (open in the game; closed by default here,
+    ///     <see cref="Patches.Misc.TaskPanelStartPatches"/>).
+    /// </summary>
+    [LocalToggleSetting("BetterOtherRoles.LocalSettings.TaskListOpenAtStart", "BetterOtherRoles.LocalSettings.TaskListOpenAtStartDescription")]
+    public ConfigEntry<bool> TaskListOpenAtStart { get; private set; } = config.Bind(
+        "BetterOtherRoles.LocalSettings.Interface",
+        "TaskListOpenAtStart",
+        false,
+        "The task list is open at the start of a game.");
+
+    /// <summary>
+    ///     Gets whether the tab of the role is open when it is made: at the start of a game, and after a change of role
+    ///     (<see cref="Patches.Misc.TaskPanelStartPatches"/>).
+    /// </summary>
+    [LocalToggleSetting("BetterOtherRoles.LocalSettings.RoleTabOpenAtStart", "BetterOtherRoles.LocalSettings.RoleTabOpenAtStartDescription")]
+    public ConfigEntry<bool> RoleTabOpenAtStart { get; private set; } = config.Bind(
+        "BetterOtherRoles.LocalSettings.Interface",
+        "RoleTabOpenAtStart",
+        false,
+        "The tab of the role is open at the start of a game and after a change of role.");
 }
 
 /// <summary>

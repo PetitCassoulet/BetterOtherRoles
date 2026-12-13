@@ -1292,6 +1292,10 @@ Installe la même version que l'hôte.</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummaryDescription">Comment afficher le résumé sur l'écran de fin de partie : caché, en deux colonnes (sans le nom du tueur) ou en liste complète à gauche. Le bouton du résumé, à droite de « Quitter », passe aussi de l'un à l'autre.</string>
   <string name="BetterOtherRoles.LocalSettings.HoldToDouse">Pyromane : asperger en maintenant</string>
   <string name="BetterOtherRoles.LocalSettings.HoldToDouseDescription">En Pyromane, garde le bouton (ou la touche) appuyé pendant toute l'aspersion : le lâcher l'annule. Désactivé : un seul appui suffit, comme dans BetterOtherRoles 1.7.1.</string>
+  <string name="BetterOtherRoles.LocalSettings.TaskListOpenAtStart">Liste des tâches ouverte au début</string>
+  <string name="BetterOtherRoles.LocalSettings.TaskListOpenAtStartDescription">La liste des tâches est ouverte au début de la partie. Désactivé : elle commence fermée.</string>
+  <string name="BetterOtherRoles.LocalSettings.RoleTabOpenAtStart">Onglet du rôle ouvert au début</string>
+  <string name="BetterOtherRoles.LocalSettings.RoleTabOpenAtStartDescription">L'onglet de ton rôle est ouvert au début de la partie, et après un changement de rôle. Désactivé : il commence fermé.</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummary.Hidden">Caché</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummary.Split">Deux colonnes</string>
   <string name="BetterOtherRoles.LocalSettings.EndSummary.LeftSide">Liste à gauche</string>
