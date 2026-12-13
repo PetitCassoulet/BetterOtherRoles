@@ -87,9 +87,15 @@ Not working? You might want to install the dependency [vc_redist](https://aka.ms
 
 ## Linux Installation
 1. Install Among Us via Steam
-2. Download newest [release](https://github.com/Thiladon/BetterOtherRoles/releases/latest) and extract it to ~/.steam/steam/steamapps/common/Among Us
-3. Enable winhttp.dll via the proton winecfg (https://docs.bepinex.dev/articles/advanced/proton_wine.html)
-4. Launch the game via Steam
+2. Download newest [release](https://github.com/Thiladon/BetterOtherRoles/releases/latest) and extract it to ~/.steam/steam/steamapps/common/Among Us (Or duplicate the `Among Us` folder with a different name)
+3. Download BepInEx with the link specified in `release.json` of the [release](https://github.com/Thiladon/BetterOtherRoles/releases/latest) under "bepinexUrl"
+4. Extract it to `~/.steam/steam/steamapps/common/Among Us`
+5. Download `BOR-MiraAPI-plugins.zip` from the [release](https://github.com/Thiladon/BetterOtherRoles/releases/latest)
+6. Extract it to `~/.steam/steam/steamapps/common/Among Us/BepInEx/plugins`
+7. If it's missing, create a `~/.steam/steam/steamapps/common/Among Us/steam_appid.txt` containing `945360`
+8. Enable winhttp.dll via the proton winecfg (https://docs.bepinex.dev/articles/advanced/proton_wine.html)
+9. Launch the game via Steam
+10. If you have duplicated the `AmongUs` folder, you may want to add it as a non steam game, to be able to launch it more easily. If it doesn't work, do the 8th step again.
 
 ## Better Other Roles Custom Servers
 **A custom server is not necessary and official servers are working just fine with the mod, but in case you want to set up and host your own server, here's a guide for you to follow.**
