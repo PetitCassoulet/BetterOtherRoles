@@ -8,8 +8,13 @@
   <string name="BetterOtherRoles.Options.Groups.Dev">Dev Options</string>
   <string name="BetterOtherRoles.Option.Dev.TestMode">Debug Mode (less than 4 players, no game end except by host command)</string>
   <string name="BetterOtherRoles.Debug.Menu.Keybind">Open the Debug menu</string>
-  <string name="BetterOtherRoles.Zoom.Out">Zoom Out (dead)</string>
+  <string name="BetterOtherRoles.Zoom.Toggle">Zoom (+/-) (dead)</string>
   <string name="BetterOtherRoles.Zoom.In">Zoom In (dead)</string>
+  <string name="BetterOtherRoles.Guide.Back">Role Guide: Back</string>
+  <string name="BetterOtherRoles.Pad.RoleTab">Role Tab</string>
+  <string name="BetterOtherRoles.Pad.Chat">Chat</string>
+  <string name="BetterOtherRoles.Pad.TaskList">Task List</string>
+  <string name="BetterOtherRoles.Pad.Guide">Role Guide</string>
   <string name="BetterOtherRoles.Spectator.Camera.Previous">Follow Previous Player</string>
   <string name="BetterOtherRoles.Spectator.Camera.Next">Follow Next Player</string>
   <string name="BetterOtherRoles.Spectator.Camera.Self">Back to Yourself</string>
@@ -445,6 +450,8 @@
   <string name="BetterOtherRoles.Role.Portalmaker.TabDescription">Place two portals: after the next meeting, everyone can go through them, and you get a log of who did</string>
   <string name="BetterOtherRoles.Role.PortalmakerPlace">Place Portal</string>
   <string name="BetterOtherRoles.Role.PortalUse">Use Portal</string>
+  <string name="BetterOtherRoles.Role.PortalUse1">Use Portal 1</string>
+  <string name="BetterOtherRoles.Role.PortalUse2">Use Portal 2</string>
   <string name="BetterOtherRoles.Role.Portalmaker.LogTitle">Portal Log:</string>
   <string name="BetterOtherRoles.Role.Portalmaker.LogTime">{0}s ago: </string>
   <string name="BetterOtherRoles.Role.Portalmaker.LogUsed">{0} used the teleporter</string>

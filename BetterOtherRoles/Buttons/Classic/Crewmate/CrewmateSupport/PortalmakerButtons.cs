@@ -49,23 +49,26 @@ public sealed class PortalmakerPlaceButton : BorTargetButton<PlayerControl>
 
     protected override void OnClick()
     {
-        var position = (Vector2)PlayerControl.LocalPlayer.transform.position;
-        Info($"[Portalmaker] Place button clicked at {position}");
+        var standing = (Vector2)PlayerControl.LocalPlayer.transform.position;
+        var position = BorPortalUse.FindPlace(PlayerControl.LocalPlayer);
+        Info($"[Portalmaker] Place button clicked at {standing}, portal at {position}");
         BorPortals.RpcPlace(PlayerControl.LocalPlayer, position);
         BorSounds.Play("tricksterPlaceBox");
     }
 }
 
 /// <summary>
-///     Use portal button (BetterOtherRoles 1.7.1 usePortalButton), for every player once the portals are open: near a
-///     portal, goes out of the other one. The Portalmaker (option) may also use it from anywhere: it goes to the first
-///     portal. The dead may use them too, with the animation on their screen only.
+///     First portal button of the Portalmaker (BetterOtherRoles 1.7.1 usePortalButton from anywhere), with
+///     <see cref="PortalmakerOptions.CanPortalFromAnywhere"/>: from anywhere away from the portals, goes to the first one.
+///     Next to a portal, every player uses it with the use button of the game (<see cref="BorPortalUse"/>). The dead may
+///     use the portals too, with the animation on their screen only.
 /// </summary>
 public sealed class UsePortalButton : BorTargetButton<PlayerControl>
 {
     private string? _shownName;
 
-    public override string Name => MiraLocaleManager.Get("BetterOtherRoles.Role.PortalUse", "Use Portal");
+    // "1. room" (BOR portalmakerButtonText1).
+    public override string Name => BorPortals.First != null ? $"1. {BorPortals.First.Room}" : MiraLocaleManager.Get("BetterOtherRoles.Role.PortalUse", "Use Portal");
 
     public override float Cooldown => OptionGroupSingleton<PortalmakerOptions>.Instance.UsePortalCooldown.Value;
 
@@ -74,13 +77,13 @@ public sealed class UsePortalButton : BorTargetButton<PlayerControl>
     // Left of the screen, as in BetterOtherRoles 1.7.1.
     public override ButtonLocation Location => ButtonLocation.BottomLeft;
 
-    public override BaseKeybind Keybind => BorKeybinds.UsePortal;
+    public override BaseKeybind Keybind => BorKeybinds.UsePortal1;
 
     public override Color TextOutlineColor => BorColors.Portalmaker;
 
     public override LoadableAsset<Sprite> Sprite => BorAssets.UsePortalButton;
 
-    public override bool Enabled(RoleBehaviour? role) => BorPortals.Open;
+    public override bool Enabled(RoleBehaviour? role) => role is PortalmakerRole && PortalmakerMoveButton.FromAnywhere(PlayerControl.LocalPlayer);
 
     public override PlayerControl? GetTarget() => PlayerControl.LocalPlayer;
 
@@ -91,49 +94,29 @@ public sealed class UsePortalButton : BorTargetButton<PlayerControl>
     public override bool CanUse()
     {
         var local = PlayerControl.LocalPlayer;
-        var anywhere = PortalmakerMoveButton.FromAnywhere(local);
-        return base.CanUse() && local.CanMove && !BorPortals.Teleporting && (BorPortals.NearEntry(local.transform.position) || anywhere);
+        return base.CanUse() && local.CanMove && !BorPortals.Teleporting && !BorPortals.NearEntry(local.transform.position);
     }
 
     protected override void FixedUpdate(PlayerControl playerControl)
     {
-        // "1. room" for the Portalmaker away from the portals (BOR portalmakerButtonText1).
-        var name = PortalmakerMoveButton.FromAnywhere(playerControl) && !BorPortals.NearEntry(playerControl.transform.position) && BorPortals.First != null
-            ? $"1. {BorPortals.First.Room}"
-            : Name;
-        if (name == _shownName) return;
+        if (Name == _shownName) return;
 
-        _shownName = name;
-        OverrideName(name);
+        _shownName = Name;
+        OverrideName(Name);
     }
 
     protected override void OnClick()
     {
+        // From anywhere: to the first portal, only its animation.
         var local = PlayerControl.LocalPlayer;
         Vector2 position = local.transform.position;
-        Vector2 exit;
-        Vector2 entry;
-        byte animation;
-        if (BorPortals.NearEntry(position))
-        {
-            exit = BorPortals.FindExit(position).Position;
-            entry = BorPortals.FindEntry(position).Position;
-            animation = 0;
-        }
-        else
-        {
-            // The Portalmaker from anywhere: to the first portal, only its animation.
-            exit = BorPortals.First!.Position;
-            entry = position;
-            animation = 1;
-        }
-
-        Info($"[Portalmaker] Use portal clicked by {local.Data.PlayerName}: entry {entry}, exit {exit}, animation {animation}, dead {local.Data.IsDead}");
-        Go(entry, exit, animation);
+        Info($"[Portalmaker] Move to the first portal clicked by {local.Data.PlayerName}: from {position}, dead {local.Data.IsDead}");
+        Go(position, BorPortals.First!.Position, 1);
     }
 
     /// <summary>
-    ///     Moves the local player through the portals, and starts the cooldown of both portal buttons.
+    ///     Moves the local player through the portals, and starts the cooldown of the portals (use button and both portal
+    ///     buttons of the Portalmaker).
     /// </summary>
     /// <param name="entry">Where it goes in.</param>
     /// <param name="exit">Where it comes out.</param>
@@ -152,6 +135,7 @@ public sealed class UsePortalButton : BorTargetButton<PlayerControl>
         var cooldown = OptionGroupSingleton<PortalmakerOptions>.Instance.UsePortalCooldown.Value;
         CustomButtonSingleton<UsePortalButton>.Instance.SetTimer(cooldown);
         CustomButtonSingleton<PortalmakerMoveButton>.Instance.SetTimer(cooldown);
+        BorPortalUse.StartCooldown();
         BorSounds.Play("portalUse");
         Coroutines.Start(BorPortals.CoMoveLocal(exit));
     }
@@ -172,6 +156,8 @@ public sealed class PortalmakerMoveButton : BorTargetButton<PlayerControl>
     public override float InitialCooldown => Cooldown;
 
     public override ButtonLocation Location => ButtonLocation.BottomLeft;
+
+    public override BaseKeybind Keybind => BorKeybinds.UsePortal2;
 
     public override Color TextOutlineColor => BorColors.Portalmaker;
 

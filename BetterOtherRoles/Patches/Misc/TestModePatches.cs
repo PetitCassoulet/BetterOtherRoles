@@ -25,6 +25,11 @@ public static class TestModePatches
     private static GameObject? _debugButton;
 
     /// <summary>
+    ///     Gets the Debug button of the HUD (copy of the guide button), once made.
+    /// </summary>
+    public static GameObject? DebugButton => _debugButton;
+
+    /// <summary>
     ///     Gets a value indicating whether the game ends are allowed in this game despite the Debug Mode (Debug menu):
     ///     the real end of a game can be tested (Jester voted out, tasks...). Back to blocked at each game.
     /// </summary>

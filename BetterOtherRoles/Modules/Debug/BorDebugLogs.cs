@@ -103,8 +103,17 @@ public static class BorDebugLogs
 
     // ===== Trace of every patch of BetterOtherRoles =====
 
-    // Calls of each patch method, by "Class.Method".
-    private static readonly Dictionary<string, int> Calls = [];
+    // Calls of each patch method (by method: no text built at each call, some patches run hundreds of times a frame),
+    // and the counts at the last look at the busiest patches.
+    private static readonly Dictionary<MethodBase, int> Calls = [];
+    private static readonly Dictionary<MethodBase, int> LastCalls = [];
+
+    // Time spent in each patch method (Stopwatch ticks), and at the last look.
+    private static readonly Dictionary<MethodBase, long> Ticks = [];
+    private static readonly Dictionary<MethodBase, long> LastTicks = [];
+
+    private static string Name(MethodBase method) =>
+        $"{method.DeclaringType?.FullName?.Replace("BetterOtherRoles.", string.Empty)}.{method.Name}";
 
     /// <summary>
     ///     Adds a postfix to every patch method of BetterOtherRoles (prefixes, postfixes, finalizers): its first call is
@@ -115,6 +124,7 @@ public static class BorDebugLogs
     public static void InstallTrace(Harmony harmony)
     {
         var count = new HarmonyMethod(AccessTools.Method(typeof(BorDebugLogs), nameof(CountCall)));
+        var start = new HarmonyMethod(AccessTools.Method(typeof(BorDebugLogs), nameof(StartCall)));
         var patchMethods = harmony.GetPatchedMethods()
             .Select(Harmony.GetPatchInfo)
             .Where(x => x != null)
@@ -129,7 +139,7 @@ public static class BorDebugLogs
         {
             try
             {
-                harmony.Patch(method, postfix: count);
+                harmony.Patch(method, prefix: start, postfix: count);
                 traced++;
             }
             catch (Exception e)
@@ -141,26 +151,49 @@ public static class BorDebugLogs
         Info($"[Trace] {traced} of {patchMethods.Count} patch methods traced");
     }
 
-    public static void CountCall(MethodBase __originalMethod)
+    public static void StartCall(out long __state) => __state = System.Diagnostics.Stopwatch.GetTimestamp();
+
+    public static void CountCall(MethodBase __originalMethod, long __state)
     {
-        var key = $"{__originalMethod.DeclaringType?.FullName?.Replace("BetterOtherRoles.", string.Empty)}.{__originalMethod.Name}";
-        if (Calls.TryGetValue(key, out var calls))
+        Ticks[__originalMethod] = Ticks.GetValueOrDefault(__originalMethod) + (System.Diagnostics.Stopwatch.GetTimestamp() - __state);
+        if (Calls.TryGetValue(__originalMethod, out var calls))
         {
-            Calls[key] = calls + 1;
+            Calls[__originalMethod] = calls + 1;
             return;
         }
 
-        Calls[key] = 1;
-        Info($"[Trace] first call: {key}");
+        Calls[__originalMethod] = 1;
+        Info($"[Trace] first call: {Name(__originalMethod)}");
     }
 
     private static void LogCalls(string when)
     {
         Info($"[Trace] ===== calls of the patches ({when}) =====");
-        foreach (var (key, calls) in Calls.OrderBy(x => x.Key))
+        foreach (var (name, calls) in Calls.Select(x => (Name(x.Key), x.Value)).OrderBy(x => x.Item1))
         {
-            Info($"[Trace] {key}: {calls}");
+            Info($"[Trace] {name}: {calls}");
         }
+    }
+
+    /// <summary>
+    ///     Logs the patches called the most since the last time (<see cref="Display.BorFpsCounter"/>: when the game is slow).
+    /// </summary>
+    /// <param name="when">What happens, for the log.</param>
+    public static void LogBusiest(string when)
+    {
+        var busiest = Calls
+            .Select(x => (Method: x.Key, Calls: x.Value - LastCalls.GetValueOrDefault(x.Key),
+                Ms: (Ticks.GetValueOrDefault(x.Key) - LastTicks.GetValueOrDefault(x.Key)) * 1000.0 / System.Diagnostics.Stopwatch.Frequency))
+            .Where(x => x.Calls > 0)
+            .OrderByDescending(x => x.Ms)
+            .ToList();
+        foreach (var (method, calls) in Calls)
+            LastCalls[method] = calls;
+        foreach (var (method, ticks) in Ticks)
+            LastTicks[method] = ticks;
+
+        Info($"[Trace] Busiest patches ({when}), {busiest.Sum(x => x.Ms):0} ms in all the patches: " +
+             string.Join(", ", busiest.Take(8).Select(x => $"{Name(x.Method)} {x.Calls} calls {x.Ms:0.#} ms")));
     }
 
     // ===== Lobby =====
@@ -305,6 +338,39 @@ public static class BorDebugLogs
         catch (Exception)
         {
             return "?";
+        }
+    }
+
+    /// <summary>
+    ///     Development Debug Log: what the settings menu holds once open, and the objects of the scene a second and six
+    ///     seconds after it opened (the menu was at 1 FPS with the mod only, 12/12: too many objects, or created in a loop).
+    /// </summary>
+    [HarmonyPatch(typeof(OptionsMenuBehaviour), nameof(OptionsMenuBehaviour.Open))]
+    public static class OptionsMenuCensus
+    {
+        public static void Postfix(OptionsMenuBehaviour __instance) => Reactor.Utilities.Coroutines.Start(CoCount(__instance));
+
+        private static System.Collections.IEnumerator CoCount(OptionsMenuBehaviour menu)
+        {
+            yield return new UnityEngine.WaitForSeconds(1f);
+            if (!menu) yield break;
+
+            var parts = new List<string>();
+            for (var i = 0; i < menu.transform.childCount; i++)
+            {
+                var part = menu.transform.GetChild(i);
+                var objects = part.GetComponentsInChildren<UnityEngine.Transform>(true).Length;
+                var renderers = part.GetComponentsInChildren<UnityEngine.Renderer>(false).Count(x => x.enabled);
+                parts.Add($"{part.name} {objects} objects {renderers} drawn");
+            }
+
+            Info($"[Census] Settings menu: {string.Join(", ", parts)}");
+            Info($"[Census] Scene: {UnityEngine.Object.FindObjectsOfType<UnityEngine.Transform>().Length} objects, " +
+                 $"{UnityEngine.Object.FindObjectsOfType<UnityEngine.Renderer>().Count(x => x.enabled)} drawn (1 s after the opening)");
+
+            yield return new UnityEngine.WaitForSeconds(5f);
+            Info($"[Census] Scene: {UnityEngine.Object.FindObjectsOfType<UnityEngine.Transform>().Length} objects, " +
+                 $"{UnityEngine.Object.FindObjectsOfType<UnityEngine.Renderer>().Count(x => x.enabled)} drawn (6 s after the opening)");
         }
     }
 }

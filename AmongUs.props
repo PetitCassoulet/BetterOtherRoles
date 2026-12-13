@@ -17,9 +17,13 @@
          type of the game. After ResolveAssemblyReferences: the generation needs the references of BepInEx (Il2CppInterop). -->
     <Target Name="BorInteropAssembliesDesignTime" AfterTargets="ResolveAssemblyReferences" DependsOnTargets="GenerateInteropAssemblies" Condition="'$(DesignTimeBuild)' == 'true'" />
 
-    <!-- Set the AmongUs environment variable (or MSBuild property) to your game's install folder to auto-copy the built DLL into BepInEx/plugins after each build. -->
+    <!-- Set the AmongUs environment variable (or MSBuild property) to your game's install folder to auto-copy the built DLL into BepInEx/plugins after each build.
+         Several folders can be given, separated by ';' (e.g. one test game per game version). -->
     <Target Name="CopyToGame" AfterTargets="Build" Condition="'$(AmongUs)' != ''">
-        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(AmongUs)/BepInEx/plugins/" UseSymboliclinksIfPossible="true" />
+        <ItemGroup>
+            <BorGameFolder Include="$(AmongUs)" />
+        </ItemGroup>
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="%(BorGameFolder.Identity)/BepInEx/plugins/" UseSymboliclinksIfPossible="true" />
     </Target>
 
     <ItemGroup>

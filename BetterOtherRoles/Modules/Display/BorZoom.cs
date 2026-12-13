@@ -12,8 +12,8 @@ namespace BetterOtherRoles.Modules.Display;
 
 /// <summary>
 ///     Zoom out of a dead player (BetterOtherRoles 1.7.1 zoomOutButton, TOU-Mira 1.7.9 ZoomButton): a button under the
-///     role guide button switches between the normal view and a view 4 times wider; the mouse wheel and two keybinds
-///     zoom step by step (<see cref="MinSize"/> to <see cref="MaxSize"/>). With <see cref="GhostOptions.FinishTasksBeforeZoom"/>,
+///     role guide button and a keybind (<see cref="Keybinds.BorKeybinds.Zoom"/>) switch between the normal view and the
+///     widest one; the mouse wheel zooms step by step (<see cref="MinSize"/> to <see cref="MaxSize"/>). With <see cref="GhostOptions.FinishTasksBeforeZoom"/>,
 ///     only once the tasks are done. Back to normal in meetings, the zoom of before given back once the ejection is
 ///     over; the button is hidden from the start of the meeting to the end of the ejection. Back to
 ///     normal at the end of the game.
@@ -26,12 +26,16 @@ namespace BetterOtherRoles.Modules.Display;
 public static class BorZoom
 {
     private const float MinSize = 3f;
-    private const float ButtonSize = 12f;
     private const float MaxSize = 15f;
     private const float StepFactor = 1.25f;
 
     private static GameObject? _button;
     private static bool _shownZoomedOut;
+
+    /// <summary>
+    ///     Gets the zoom button (under the role guide button), once made.
+    /// </summary>
+    public static GameObject? Button => _button;
 
     // Size of the view when a meeting started, given back after the ejection.
     private static float? _sizeBeforeMeeting;
@@ -88,11 +92,22 @@ public static class BorZoom
         if (IsZoomed)
             SetSize(MinSize);
         else if (CanZoomOut)
-            SetSize(ButtonSize);
+            SetSize(MaxSize);
     }
 
     /// <summary>
-    ///     Zooms one step (the wheel and the keybinds).
+    ///     Switches between the normal view and the wide view (the keybind), unless a menu is open over the game.
+    /// </summary>
+    public static void ToggleFromKey()
+    {
+        Info($"[Zoom] Zoom key: zoomed {IsZoomed}, can zoom out {CanZoomOut}, menu open {HudManager.InstanceExists && IsMenuOpen}"); // Development Debug Log
+        if (!HudManager.InstanceExists || IsMenuOpen) return;
+
+        Toggle();
+    }
+
+    /// <summary>
+    ///     Zooms one step (the wheel).
     /// </summary>
     /// <param name="zoomOut">True to see wider.</param>
     public static void Step(bool zoomOut)
@@ -231,8 +246,11 @@ public static class BorZoom
     [HarmonyPrefix]
     public static bool ComputePositionPrefix(AspectPosition.EdgeAlignments alignment, Vector3 relativePos, ref Vector3 __result)
     {
+        // Not zoomed first: called for every element placed on the screen, and the camera is long to get.
+        if (!IsZoomed) return true;
+
         var interfaceCamera = InterfaceCamera;
-        if (!IsZoomed || !interfaceCamera) return true;
+        if (!interfaceCamera) return true;
 
         var safeArea = Screen.safeArea;
         var aspect = Mathf.Min(interfaceCamera!.aspect, safeArea.width / safeArea.height);
@@ -246,8 +264,10 @@ public static class BorZoom
     public static void AdjustPositionPrefix(AspectPosition __instance, out bool __state)
     {
         __state = false;
+        if (!IsZoomed) return;
+
         var interfaceCamera = InterfaceCamera;
-        if (!IsZoomed || !interfaceCamera || (__instance.parentCam && __instance.parentCam != Camera.main)) return;
+        if (!interfaceCamera || (__instance.parentCam && __instance.parentCam != Camera.main)) return;
 
         _lentFrom = __instance.parentCam;
         __instance.parentCam = interfaceCamera;
@@ -273,7 +293,7 @@ public static class BorZoom
     [HarmonyPrefix]
     public static void AspectSizeGetScalePrefix(ref float orthographicSize)
     {
-        if (IsZoomed && InterfaceCamera && Mathf.Approximately(orthographicSize, Camera.main.orthographicSize))
+        if (IsZoomed && InterfaceCamera && Mathf.Approximately(orthographicSize, Camera.main!.orthographicSize))
             orthographicSize = InterfaceCamera!.orthographicSize;
     }
 

@@ -12,7 +12,8 @@ namespace BetterOtherRoles.Patches.Roles;
 ///     Spectators in the game (TOU-Mira 1.7.9 RoleManagerPatches.SetSpectatorsAndModifiers, IntroScenePatches,
 ///     <see cref="BorSpectators"/>): left out of the role assignment (<see cref="RoleAssignmentPatches"/>), then given
 ///     the Spectator role; no tasks; out of the team shown in the intro (a spectator sees the spectators); dead at the
-///     end of the intro, as crewmate ghosts (seen by the spectators only: BorSpectatorCamera); never among the winners,
+///     end of the intro, as crewmate ghosts (seen by the spectators only: BorSpectatorCamera), without the cracked glass
+///     of the dead in meetings; never among the winners,
 ///     but shown the screen of the winners.
 /// </summary>
 [HarmonyPatch]
@@ -161,6 +162,20 @@ public static class SpectatorPatches
             if (area && area.gameObject.activeSelf && BorSpectators.IsSpectator(area.PlayerId))
                 area.gameObject.SetActive(false);
         }
+    }
+
+    // A spectator is not dead: no cracked glass in meetings, as for a dead player (the skip button still hidden, it does
+    // not vote).
+    [HarmonyPatch(typeof(MeetingHud), nameof(MeetingHud.SetForegroundForDead))]
+    [HarmonyPrefix]
+    public static bool SetForegroundForDeadPrefix(MeetingHud __instance)
+    {
+        if (!BorSpectators.IsSpectator(PlayerControl.LocalPlayer ? PlayerControl.LocalPlayer.Data : null)) return true;
+
+        Info("[Spectator] Meeting: no cracked glass for the spectator"); // Development Debug Log
+        __instance.hasForegroundForDeadBeenSet = true;
+        __instance.SkipVoteButton.gameObject.SetActive(false);
+        return false;
     }
 
     // A spectator, now a crewmate ghost, does not win with the crew.

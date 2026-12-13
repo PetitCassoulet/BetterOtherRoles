@@ -53,6 +53,21 @@ public sealed class ShifterShiftButton : BorTargetButton<PlayerControl>
         SetActive(true, playerControl.Data.Role);
     }
 
+    // Defuse and shift may share a key (L3): the defuse goes first when a bomb can be defused.
+    public override bool CanClick()
+    {
+        if (!base.CanClick()) return false;
+
+        var defuseAction = BorKeybinds.BomberDefuse.RewiredInputAction;
+        var defuse = CustomButtonSingleton<Impostor.BomberDefuseButton>.Instance;
+        if (defuseAction == null || defuse == null || !Rewired.ReInput.players.GetPlayer(0).GetButtonDown(defuseAction.id)) return true;
+        // Enabled: a bomb to defuse, or the defuse just started by the same press.
+        if (!defuse.Enabled(PlayerControl.LocalPlayer.Data.Role)) return true;
+
+        Info("[Shifter] Shift key ignored: the same key defuses the bomb next to the player"); // Development Debug Log
+        return false;
+    }
+
     public override void SetOutline(bool active)
     {
         // The previous target may be gone (left the game) when MiraAPI removes its outline.

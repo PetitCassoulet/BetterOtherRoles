@@ -12,7 +12,7 @@ namespace BetterOtherRoles.Patches.Misc;
 /// <summary>
 ///     Tab of the role (MiraAPI <see cref="MiraHudPatches.RoleTab"/>, under the task list): MiraAPI removes it at death,
 ///     the ghost role having none. With <see cref="BorLocalSettingsTab.GhostsKeepRoleTab"/>, a dead player keeps the
-///     tab of his role while alive. The closed tab keeps the gap of the open one with the task list.
+///     tab of his role while alive; a spectator has none. The closed tab keeps the gap of the open one with the task list.
 /// </summary>
 [HarmonyPatch]
 public static class GhostRoleTabPatches
@@ -127,15 +127,15 @@ public static class GhostRoleTabPatches
             panel.closedPosition = new Vector3(panel.closedPosition.x, y, panel.closedPosition.z);
     }
 
-    // The role while alive of the dead local player, when it has a tab and the setting keeps it (always for a
-    // spectator, its only tab).
+    // The role while alive of the dead local player, when it has a tab and the setting keeps it. Never for a spectator
+    // (a ghost from the start): no tab, the left and right of the D-pad move its camera.
     private static ICustomRole? GetAliveRole()
     {
         var player = PlayerControl.LocalPlayer;
-        if (!player || !player.Data || !player.Data.IsDead || !ShipStatus.Instance) return null;
+        if (!player || !player.Data || !player.Data.IsDead || !ShipStatus.Instance || BorSpectators.IsSpectator(player.Data)) return null;
 
         var settings = LocalSettingsTabSingleton<BorLocalSettingsTab>.Instance;
-        if (!BorSpectators.IsSpectator(player.Data) && (settings == null || !settings.GhostsKeepRoleTab.Value)) return null;
+        if (settings == null || !settings.GhostsKeepRoleTab.Value) return null;
 
         var aliveRole = AliveRolePatches.Get(player);
         if (aliveRole == null || !CustomRoleManager.GetCustomRoleBehaviour(aliveRole.Value, out var role)) return null;

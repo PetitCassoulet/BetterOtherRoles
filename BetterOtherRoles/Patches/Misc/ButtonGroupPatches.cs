@@ -30,6 +30,11 @@ public static class ButtonGroupPatches
     private static int _lastLayout;
     private static bool _dirty;
 
+    /// <summary>
+    ///     Gets the frame drawn behind the group of buttons at the top right, null before it is made.
+    /// </summary>
+    public static GameObject? Frame => _frame ? _frame!.gameObject : null;
+
     // Panels of buttons out of the container under the frame too (impostor chat), hidden like the ones of the group.
     private static readonly List<Transform> ExtraPanels = [];
 

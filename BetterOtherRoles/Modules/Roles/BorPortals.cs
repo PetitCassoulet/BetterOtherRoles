@@ -22,7 +22,8 @@ namespace BetterOtherRoles.Modules.Roles;
 /// <summary>
 ///     Portals of the Portalmaker (BetterOtherRoles 1.7.1 Portal, <see cref="PortalmakerRole"/>): two portals, seen only by
 ///     the Portalmaker until the next meeting, then by everyone. Going through one plays its animation in the color of the
-///     player on both portals, and moves the player to the other portal halfway. The Portalmaker (and the dead who see the
+///     player on both portals, and moves the player to the other portal halfway; a portal is used with the use button of
+///     the game (<see cref="BorPortalUse"/>). The Portalmaker (and the dead who see the
 ///     other info) gets the log of the round in the chat when a meeting starts. The state is the same on every client.
 /// </summary>
 [HarmonyPatch]
@@ -33,8 +34,10 @@ public static class BorPortals
     /// </summary>
     public const float TeleportDuration = 3.4166666667f;
 
-    // How close to a portal a player must be to use it (BOR: 0.25, too short for the user).
-    private const float UseDistance = 0.6f;
+    /// <summary>
+    ///     How close to a portal a player must be to use it (BOR: 0.25, too short for the user).
+    /// </summary>
+    public const float UseDistance = 0.6f;
 
     private const int FrameCount = 205;
     private const string AnimationPath = "BetterOtherRoles.Resources.PortalAnimation.";
@@ -244,6 +247,7 @@ public static class BorPortals
         Open = false;
         Teleporting = false;
         Log.Clear();
+        BorPortalUse.Reset();
     }
 
     // A meeting starts: the log of the round in the chat of the living Portalmaker (and of the dead who see the other info).
@@ -280,7 +284,11 @@ public static class BorPortals
         Second.Root.SetActive(true);
         Open = true;
 
-        // MiraAPI shows the enabled buttons when the HUD comes back, before this: the use buttons are shown here.
+        // The cooldown of the portals (use button) starts again with each round, as the buttons of the Portalmaker.
+        BorPortalUse.StartCooldown();
+
+        // MiraAPI shows the enabled buttons when the HUD comes back, before this: the buttons of the Portalmaker from
+        // anywhere are shown here.
         var role = PlayerControl.LocalPlayer && PlayerControl.LocalPlayer.Data ? PlayerControl.LocalPlayer.Data.Role : null;
         if (role)
         {
@@ -359,6 +367,11 @@ public static class BorPortals
         public string Room { get; }
 
         public Vector2 Position => Root.transform.position;
+
+        /// <summary>
+        ///     Gets the half size of a portal as drawn (its platform), around its position.
+        /// </summary>
+        public static Vector2 Extents => Platform().bounds.extents;
 
         private static Sprite Platform()
         {

@@ -14,6 +14,7 @@ using MiraAPI.Translation;
 using MiraAPI.Utilities.Assets;
 using MiraAPI;
 using Reactor.Utilities.Extensions;
+using Rewired;
 using TMPro;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -31,7 +32,8 @@ namespace BetterOtherRoles.Patches.Misc;
 ///     - <see cref="SearchText"/>: search without case nor accents, shared by both tabs;
 ///     - <see cref="BackButton"/>: back and close buttons in the title bar of the guide;
 ///     - <see cref="LastPage"/>: the guide opens again on the last page seen;
-///     - <see cref="OverSettings"/>: the lobby settings view is closed before the guide opens.
+///     - <see cref="OverSettings"/>: the lobby settings view is closed before the guide opens;
+///     - <see cref="GamepadNavigation"/>: every button of the window reachable with a gamepad, lists scrolled to it.
 /// </summary>
 public static class RoleGuidePatches
 {
@@ -1167,6 +1169,16 @@ public static class RoleGuidePatches
             button.transform.position = new Vector3(position.x, position.y, close.transform.position.z);
         }
 
+        /// <summary>
+        ///     Gets the back arrow while it is shown (role or modifier page), else null.
+        /// </summary>
+        public static PassiveButton? Shown => _backButton && _backButton!.gameObject.activeInHierarchy ? _backButton : null;
+
+        /// <summary>
+        ///     Gets the close cross while it is shown, else null.
+        /// </summary>
+        public static PassiveButton? CloseShown => _closeButton && _closeButton!.gameObject.activeInHierarchy ? _closeButton : null;
+
         private static void GoBack()
         {
             if (_backToModifiers)
@@ -1396,6 +1408,538 @@ public static class RoleGuidePatches
                 Info("[Guide] Lobby settings view closed before opening the guide");
             if (settingsView && settingsView.gameObject.activeSelf && settingsView.backButton)
                 settingsView.backButton.OnClick.Invoke();
+        }
+    }
+
+    /// <summary>
+    ///     Gamepad navigation in the guide. The game only gives the tabs and the players to the navigation: the buttons
+    ///     shown in the window (search, sort, role and modifier banners, settings pages, back arrow, close cross, of
+    ///     MiraAPI and of BOR) are given to it too, the list following the page shown; the 4 tabs at the bottom are left
+    ///     to LT / RT. A list of the guide scrolls to the selected button. B closes the guide (icon on the cross), Y goes
+    ///     back from a role page (<see cref="global::BetterOtherRoles.Keybinds.BorKeybinds.GuideBack"/>, icon on the arrow), LB / RB change the
+    ///     settings page, the button shown on the search icon selects the search bar; the other buttons copied by MiraAPI
+    ///     from the HUD settings button lose its icon. The LT / RT icons go on both sides of the tabs.
+    /// </summary>
+    [HarmonyPatch(typeof(MatchInfoGuide), nameof(MatchInfoGuide.Update))]
+    public static class GamepadNavigation
+    {
+        private const string MenuName = "MatchInfoGuide";
+        private const string GlyphName = "BorGuideGlyph";
+
+        // The buttons are looked for again this often (pages and lists change without a single event for it).
+        private const float RefreshInterval = 0.5f;
+
+        // Space kept between a selected button and the edge of its list when it scrolls to it.
+        private const float ScrollMargin = 0.15f;
+
+        // Two banners further apart than this sideways are in two columns; closer than this up or down, on the same row.
+        private const float ColumnTolerance = 1f;
+        private const float RowTolerance = 0.7f;
+        private static int _linkedBanners = -1; // Development Debug Log
+
+        // Wider than this: a background or a shade over the whole window, not a button.
+        private const float MaxButtonWidth = 6f;
+
+        // Height of the B and Y icons, in heights of their button; gap of the LT / RT icons from the tabs.
+        private const float GlyphHeight = 0.45f;
+        private const float TabGlyphGap = 0.1f;
+
+        // LB / RB inside Prev / Next: a bit smaller.
+        private const float InsideGlyphScale = 0.8f;
+
+        private static readonly FieldInfo SearchBoxField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "_searchBoxTmp");
+        private static readonly FieldInfo TabContainerField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "tabButtonContainer");
+        private static readonly FieldInfo TabBackgroundField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "tabContainerRend");
+        private static readonly PropertyInfo SettingsTabActiveProperty = AccessTools.Property(typeof(MiraAPI.Patches.RoleGuidePatches), "IsSettingsTabActive");
+        private static readonly MethodInfo ChangeSettingsPageMethod = AccessTools.Method(typeof(MiraAPI.Patches.RoleGuidePatches), "ChangeSettingsPage");
+        private static readonly FieldInfo RolesListField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "_rolesScroller");
+        private static readonly FieldInfo ModifiersListField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "_modifiersScroller");
+        private static readonly FieldInfo PrevButtonField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "_searchSortingFilterButton");
+        private static readonly FieldInfo NextButtonField = AccessTools.Field(typeof(MiraAPI.Patches.RoleGuidePatches), "_searchSortingGroupButton");
+
+        // Selected role banner (gamepad): the color of its name and the size of its icon, given back when deselected.
+        private static readonly Color SelectedNameColor = new(0.3f, 0.85f, 1f);
+        private const float SelectedIconScale = 1.2f;
+        private static MatchInfoRolePanel? _highlighted;
+        private static Color _highlightedColor;
+        private static Vector3 _highlightedScale;
+
+        private static float _nextRefresh;
+        private static UiElement? _lastSelection;
+        private static int _searchAction = -1;
+        private static string _lastList = string.Empty; // Development Debug Log
+
+        public static void Postfix(MatchInfoGuide __instance)
+        {
+            if (!__instance.MatchInfoParent.activeSelf || !ControllerManager.Instance) return;
+
+            var state = ControllerManager.Instance.CurrentUiState;
+            if (state == null || state.MenuName != MenuName) return;
+
+            // B: the close button of the game, always.
+            state.BackButton = __instance.closeButton;
+
+            var refresh = Time.unscaledTime >= _nextRefresh;
+            if (refresh)
+            {
+                _nextRefresh = Time.unscaledTime + RefreshInterval;
+                FitListEnds();
+            }
+
+            // Back (Y, Backspace): with the controller or the keyboard (not while typing a search, BorPadKeys).
+            var back = BackButton.Shown;
+            if (back && global::BetterOtherRoles.Keybinds.BorPadKeys.GetButtonDown(global::BetterOtherRoles.Keybinds.BorKeybinds.GuideBack))
+            {
+                Info("[GuidePad] Back key: back to the list"); // Development Debug Log
+                back!.OnClick.Invoke();
+            }
+
+            // With the mouse or the keyboard, nothing more to do (the list of the buttons is long with the role banners).
+            if (ActiveInputManager.currentControlType != ActiveInputManager.InputType.Joystick) return;
+
+            if (refresh)
+                Refresh(__instance, state);
+
+            // Each frame: the window moves and grows during the opening animation.
+            PlaceTabGlyphs(__instance);
+            foreach (var (button, inside) in Glyphs.Values.ToList())
+            {
+                if (button && button.gameObject.activeInHierarchy)
+                    PlaceGlyph(button, inside);
+            }
+
+            HandleButtons(state);
+            FollowSelection(state);
+        }
+
+        // LB / RB settings pages, the button of the search icon on the search bar.
+        private static void HandleButtons(ControllerUiElementsState state)
+        {
+            var player = ReInput.players.GetPlayer(0);
+            if ((bool)SettingsTabActiveProperty.GetValue(null)!)
+            {
+                if (player.GetButtonDown((int)RewiredConstsEnum.Action.MenuLB))
+                    ChangeSettingsPageMethod.Invoke(null, [-1]);
+                else if (player.GetButtonDown((int)RewiredConstsEnum.Action.MenuRB))
+                    ChangeSettingsPageMethod.Invoke(null, [1]);
+            }
+
+            if (_searchAction >= 0 && player.GetButtonDown(_searchAction) && SearchBoxField.GetValue(null) is TextBoxTMP search)
+            {
+                Info($"[GuidePad] Search icon button ({_searchAction}): search bar selected"); // Development Debug Log
+                if (search) search.GiveFocus();
+            }
+
+            foreach (var (action, direction) in DpadActions) // Development Debug Log
+            {
+                if (player.GetButtonDown(action))
+                    Info($"[GuidePad] D-pad {direction}: selection {(state.CurrentSelection ? state.CurrentSelection.name : "none")}, {state.SelectableUiElements.Count} buttons, UI controller active {ControllerManager.Instance.IsUiControllerActive}");
+            }
+        }
+
+        // Development Debug Log: the D-pad actions of the menus, to see what the navigation gets.
+        private static readonly (int Action, string Direction)[] DpadActions =
+        [
+            ((int)RewiredConstsEnum.Action.MenuUp, "up"),
+            ((int)RewiredConstsEnum.Action.MenuDown, "down"),
+            ((int)RewiredConstsEnum.Action.MenuLeft, "left"),
+            ((int)RewiredConstsEnum.Action.MenuRight, "right"),
+        ];
+
+        // The buttons shown in the window, given to the navigation; those gone or hidden are taken out. The icons follow.
+        private static void Refresh(MatchInfoGuide guide, ControllerUiElementsState state)
+        {
+            var tabs = (TabContainerField.GetValue(null) as Component)?.transform;
+            var shown = guide.MatchInfoParent.GetComponentsInChildren<PassiveUiElement>(false)
+                .Where(x => IsButton(x) && (!tabs || !x.transform.IsChildOf(tabs)))
+                .Cast<UiElement>()
+                .ToList();
+
+            // Compared by pointer, once each: the role banners make long lists (Contains on the game's list is slow).
+            var shownIds = shown.Select(x => x.Pointer).ToHashSet();
+            var current = state.SelectableUiElements.ToArray();
+            var currentIds = current.Where(x => x).Select(x => x.Pointer).ToHashSet();
+            var changed = current.Any(x => !x || !shownIds.Contains(x.Pointer)) || shown.Any(x => !currentIds.Contains(x.Pointer));
+            if (changed)
+            {
+                state.SelectableUiElements.Clear();
+                foreach (var element in shown)
+                    state.SelectableUiElements.Add(element);
+                if (state.CurrentSelection && !shownIds.Contains(state.CurrentSelection!.Pointer))
+                    state.CurrentSelection = null;
+
+                var list = string.Join(", ", shown.Select(x => x.name).Distinct()); // Development Debug Log
+                if (list != _lastList) // Development Debug Log
+                    Info($"[GuidePad] {shown.Count} buttons in the navigation: {list}");
+                _lastList = list; // Development Debug Log
+
+                // The icons only change with the page (its buttons).
+                UpdateGlyphs(guide);
+            }
+
+            // Each time: the banners move with the search, the filter, the grouping and the order.
+            LinkBanners(shown);
+
+            // The selection gone with its page: the highest button, with the gamepad only (the mouse shows no selection).
+            if ((!state.CurrentSelection || !state.CurrentSelection!.isActiveAndEnabled) && shown.Count > 0 &&
+                ActiveInputManager.currentControlType == ActiveInputManager.InputType.Joystick)
+                ControllerManager.Instance.PickTopSelectable();
+        }
+
+        /// <summary>
+        ///     Up in a column of role banners went to the search bar before the banner above: the game takes the nearest
+        ///     button that way, and the banner above is hidden above the list, further. Each banner is linked to the
+        ///     banners around it in its list (explicit navigation of the game); those of the top row keep the automatic
+        ///     navigation, to go up to the search bar and the buttons.
+        /// </summary>
+        private static void LinkBanners(List<UiElement> shown)
+        {
+            var banners = shown
+                .Where(x => x.GetComponentInParent<MatchInfoRolePanel>())
+                .Select(x => (Element: x, Position: Center(x), List: x.GetComponentInParent<Scroller>()))
+                .Where(x => x.List)
+                .ToList();
+
+            var linked = 0;
+            foreach (var (element, position, list) in banners)
+            {
+                var others = banners.Where(x => x.Element.Pointer != element.Pointer && x.List!.Pointer == list!.Pointer).ToList();
+                var up = Nearest(others.Where(x => Mathf.Abs(x.Position.x - position.x) < ColumnTolerance && x.Position.y > position.y), position);
+                var navigation = element.ControllerNav;
+                if (!up)
+                {
+                    navigation.mode = ControllerNavigation.Mode.Automatic;
+                    element.ControllerNav = navigation;
+                    continue;
+                }
+
+                navigation.mode = ControllerNavigation.Mode.Explicit;
+                navigation.selectOnUp = up;
+                navigation.selectOnDown = Nearest(others.Where(x => Mathf.Abs(x.Position.x - position.x) < ColumnTolerance && x.Position.y < position.y), position);
+                navigation.selectOnLeft = Nearest(others.Where(x => x.Position.x < position.x - ColumnTolerance && Mathf.Abs(x.Position.y - position.y) < RowTolerance), position);
+                navigation.selectOnRight = Nearest(others.Where(x => x.Position.x > position.x + ColumnTolerance && Mathf.Abs(x.Position.y - position.y) < RowTolerance), position);
+                element.ControllerNav = navigation;
+                linked++;
+            }
+
+            if (linked != _linkedBanners) // Development Debug Log
+                Info($"[GuidePad] {linked} banners linked to the banners around them, {banners.Count - linked} on the top row");
+            _linkedBanners = linked; // Development Debug Log
+        }
+
+        // Where the game measures from: the center of the collider of the button.
+        private static Vector2 Center(UiElement element)
+        {
+            var collider = element.GetComponent<Collider2D>();
+            return collider ? collider!.bounds.center : element.transform.position;
+        }
+
+        private static UiElement? Nearest<T>(IEnumerable<(UiElement Element, Vector2 Position, T List)> candidates, Vector2 position)
+        {
+            return candidates.OrderBy(x => (x.Position - position).sqrMagnitude).Select(x => x.Element).FirstOrDefault();
+        }
+
+        // The icon of the HUD settings button (copied by MiraAPI) kept on the search icon only, whose button selects the
+        // search bar; B on the cross, Y on the back arrow, LT / RT on both sides of the tabs.
+        private static void UpdateGlyphs(MatchInfoGuide guide)
+        {
+            foreach (var glyph in guide.MatchInfoParent.GetComponentsInChildren<ActionMapGlyphDisplay>(false))
+            {
+                if (!glyph || glyph.name == GlyphName) continue;
+                if (guide.glyphL && glyph.gameObject == guide.glyphL.gameObject) continue;
+                if (guide.glyphR && glyph.gameObject == guide.glyphR.gameObject) continue;
+
+                if (IsUnder(glyph.transform, "SearchIconButton"))
+                {
+                    _searchAction = (int)glyph.actionToDisplayMappedGlyphFor;
+                    continue;
+                }
+
+                Info($"[GuidePad] Icon {glyph.name} of {glyph.transform.parent?.name} removed (action {glyph.actionToDisplayMappedGlyphFor})"); // Development Debug Log
+                glyph.gameObject.SetActive(false);
+                Object.Destroy(glyph);
+            }
+
+            var close = BackButton.CloseShown;
+            if (close)
+                AddGlyph(close!, (int)RewiredConstsEnum.Action.MenuCancel);
+            var back = BackButton.Shown;
+            var backAction = global::BetterOtherRoles.Keybinds.BorKeybinds.GuideBack.RewiredInputAction;
+            if (back && backAction != null)
+                AddGlyph(back!, backAction.id);
+
+            // LB / RB on Prev / Next of the settings pages (the filter and group buttons of MiraAPI there).
+            var settings = (bool)SettingsTabActiveProperty.GetValue(null)!;
+            SetPageGlyph(PrevButtonField.GetValue(null) as PassiveButton, settings, (int)RewiredConstsEnum.Action.MenuLB);
+            SetPageGlyph(NextButtonField.GetValue(null) as PassiveButton, settings, (int)RewiredConstsEnum.Action.MenuRB);
+        }
+
+        private static void SetPageGlyph(PassiveButton? button, bool shown, int action)
+        {
+            if (!button) return;
+
+            if (shown)
+            {
+                // Inside the button: below it, the list hides the icon.
+                AddGlyph(button!, action, true);
+                return;
+            }
+
+            var glyph = button!.transform.Find(GlyphName);
+            if (glyph) Object.Destroy(glyph.gameObject);
+        }
+
+        private static bool IsUnder(Transform transform, string name)
+        {
+            for (var current = transform; current; current = current.parent)
+            {
+                if (current.name == name) return true;
+            }
+
+            return false;
+        }
+
+        // An icon of the button of an action in the bottom left corner of a button, shown with a gamepad only (the game's
+        // ActionMapGlyphDisplay), its size following the button.
+        // The icons added, by button: placed again each frame (the window grows during its opening animation).
+        private static readonly Dictionary<IntPtr, (PassiveButton Button, bool Inside)> Glyphs = [];
+
+        private static void AddGlyph(PassiveButton button, int action, bool inside = false)
+        {
+            if (!button.transform.Find(GlyphName))
+            {
+                var gameObject = new GameObject(GlyphName) { layer = button.gameObject.layer };
+                gameObject.transform.SetParent(button.transform, false);
+
+                // Not seen before its first placement (its size comes from the button).
+                gameObject.transform.localScale = Vector3.zero;
+                gameObject.AddComponent<SpriteRenderer>();
+                var display = gameObject.AddComponent<ActionMapGlyphDisplay>();
+                display.actionToDisplayMappedGlyphFor = (RewiredConstsEnum.Action)action;
+                display.UpdateGlyphDisplay();
+                Info($"[GuidePad] Icon of action {action} added on {button.name}"); // Development Debug Log
+            }
+
+            Glyphs[button.Pointer] = (button, inside);
+            PlaceGlyph(button, inside);
+        }
+
+        // In the bottom left corner of the button (inside it: LB / RB, smaller, the list hides what is below).
+        private static void PlaceGlyph(PassiveButton button, bool inside)
+        {
+            var child = button.transform.Find(GlyphName);
+            var renderer = child ? child.GetComponent<SpriteRenderer>() : null;
+            var main = button.GetComponentsInChildren<SpriteRenderer>(false)
+                .Where(x => x != renderer && x.enabled && x.sprite)
+                .OrderByDescending(x => x.bounds.size.x * x.bounds.size.y)
+                .FirstOrDefault();
+            if (!renderer || !renderer!.sprite || !main) return;
+
+            renderer.sortingLayerID = main!.sortingLayerID;
+            renderer.sortingOrder = main.sortingOrder + 2;
+            var size = renderer.sprite.bounds.size.y;
+            var parentScale = renderer.transform.parent.lossyScale.y;
+            if (size <= 0f || parentScale <= 0f) return;
+
+            var bounds = main.bounds;
+            var height = bounds.size.y * GlyphHeight * (inside ? InsideGlyphScale : 1f);
+            renderer.transform.localScale = Vector3.one * (height / (size * parentScale));
+            var y = inside ? bounds.min.y + (height / 2f) : bounds.min.y;
+            renderer.transform.position = new Vector3(bounds.min.x, y, main.transform.position.z - 0.1f);
+        }
+
+        // The LT / RT icons of the tab change, on the left and the right of the bar of the 4 tabs.
+        private static void PlaceTabGlyphs(MatchInfoGuide guide)
+        {
+            if (TabBackgroundField.GetValue(null) is not SpriteRenderer bar || !bar) return;
+
+            var bounds = bar.bounds;
+            Place(guide.glyphL, bounds.min.x, -1f);
+            Place(guide.glyphR, bounds.max.x, 1f);
+
+            void Place(SpriteRenderer glyph, float edge, float side)
+            {
+                if (!glyph) return;
+
+                var half = glyph.bounds.extents.x > 0f ? glyph.bounds.extents.x : 0.25f;
+                var position = glyph.transform.position;
+                glyph.transform.position = new Vector3(edge + (side * (half + TabGlyphGap)), bounds.center.y, position.z);
+            }
+        }
+
+        /// <summary>
+        ///     The task list (and the tab of the role, the same panel) does not open under the guide: its gamepad button
+        ///     stays on while the guide is open.
+        /// </summary>
+        [HarmonyPatch(typeof(TaskPanelBehaviour), nameof(TaskPanelBehaviour.ToggleOpen))]
+        public static class TaskPanelUnderGuide
+        {
+            public static bool Prefix()
+            {
+                var open = MatchInfoGuide.Instance && MatchInfoGuide.Instance.IsActive;
+                if (open) Info("[GuidePad] Task list toggle refused: the guide is open"); // Development Debug Log
+                return !open;
+            }
+        }
+
+        // A button that can be clicked: active, with a collider on, not a list or its scrollbar, not a background.
+        private static bool IsButton(PassiveUiElement element)
+        {
+            if (!element || !element.isActiveAndEnabled) return false;
+            if (element.TryCast<Scroller>() != null || element.TryCast<Scrollbar>() != null) return false;
+
+            var collider = element.Colliders?.FirstOrDefault(x => x && x.enabled) ?? element.GetComponent<Collider2D>();
+            return collider && collider!.enabled && collider.bounds.size.x <= MaxButtonWidth;
+        }
+
+        // A new selection in a list of the guide, not wholly seen: the list scrolls to put it at the top.
+        private static void FollowSelection(ControllerUiElementsState state)
+        {
+            var selection = state.CurrentSelection;
+            if (selection == _lastSelection) return;
+
+            _lastSelection = selection;
+            Highlight(selection ? selection!.GetComponentInParent<MatchInfoRolePanel>() : null);
+            if (!selection) return;
+
+            var scroller = selection!.GetComponentInParent<Scroller>();
+            if (!scroller || !scroller.Inner || !selection.transform.IsChildOf(scroller.Inner)) return;
+
+            ScrollTo(scroller, selection);
+        }
+
+        // The role banner selected with the gamepad: its name colored and its icon bigger (MiraAPI only fades the icon a
+        // little on hover); the previous one back as it was.
+        private static void Highlight(MatchInfoRolePanel? panel)
+        {
+            if (_highlighted == panel) return;
+
+            if (_highlighted)
+            {
+                if (_highlighted!.roleName) _highlighted.roleName.color = _highlightedColor;
+                if (_highlighted.roleIcon) _highlighted.roleIcon.transform.localScale = _highlightedScale;
+            }
+
+            _highlighted = panel;
+            if (!panel) return;
+
+            if (panel!.roleName)
+            {
+                _highlightedColor = panel.roleName.color;
+                panel.roleName.color = SelectedNameColor;
+            }
+
+            if (panel.roleIcon)
+            {
+                _highlightedScale = panel.roleIcon.transform.localScale;
+                panel.roleIcon.transform.localScale = _highlightedScale * SelectedIconScale;
+            }
+        }
+
+        // The part of a list seen on screen: its mask (the hitbox of the scroller is only a strip at the bottom), without
+        // the bottom covered by the bar of the tabs.
+        private static Bounds View(Scroller scroller)
+        {
+            var parent = scroller.transform.parent ? scroller.transform.parent : scroller.transform;
+            var mask = parent.GetComponentsInChildren<SpriteMask>(false).FirstOrDefault(x => x.enabled);
+            Bounds view;
+            if (mask)
+                view = mask!.bounds;
+            else if (scroller.Hitbox)
+                view = scroller.Hitbox.bounds;
+            else
+                return default;
+
+            if (TabBackgroundField.GetValue(null) is SpriteRenderer tabs && tabs && tabs.isVisible)
+            {
+                var top = tabs.bounds.max.y;
+                if (top > view.min.y && top < view.max.y)
+                    view.SetMinMax(new Vector3(view.min.x, top, view.min.z), view.max);
+            }
+
+            return view;
+        }
+
+        // The bounds of a button to show: its whole role banner when it is one (the icon only takes the clicks).
+        private static (float Bottom, float Top) Extent(UiElement selection)
+        {
+            var panel = selection.GetComponentInParent<MatchInfoRolePanel>();
+            var renderers = panel
+                ? panel!.GetComponentsInChildren<SpriteRenderer>(false).Where(x => x.enabled && x.sprite).Select(x => x.bounds).ToList()
+                : [];
+            if (renderers.Count > 0) return (renderers.Min(x => x.min.y), renderers.Max(x => x.max.y));
+
+            var collider = selection.GetComponent<Collider2D>();
+            return collider
+                ? (collider!.bounds.min.y, collider.bounds.max.y)
+                : (selection.transform.position.y, selection.transform.position.y);
+        }
+
+        /// <summary>
+        ///     The roles and modifiers lists of MiraAPI can scroll far past their last banner (mouse wheel too): their end
+        ///     is set to the last row of banners shown at the top of the list.
+        /// </summary>
+        private static void FitListEnds()
+        {
+            foreach (var field in new[] { RolesListField, ModifiersListField })
+            {
+                if (field.GetValue(null) is not Scroller scroller || !scroller || !scroller.isActiveAndEnabled || !scroller.Inner) continue;
+
+                // The last row can come up to the place of the first row, as a row selected with the gamepad.
+                var banners = scroller.Inner.GetComponentsInChildren<MatchInfoRolePanel>(false);
+                if (banners.Length == 0 || scroller.Inner.lossyScale.y <= 0f) continue;
+
+                var bounds = scroller.GetYBounds();
+                var end = Mathf.Max(bounds.min, TopPlace(scroller, banners.Min(x => x.transform.position.y), banners.Max(x => x.transform.position.y)));
+                if (Mathf.Abs(bounds.max - end) < 0.01f) continue;
+
+                Info($"[GuidePad] End of {scroller.name}: {bounds.max:0.##} -> {end:0.##}"); // Development Debug Log
+                scroller.SetYBoundsMax(end);
+                if (scroller.Inner.localPosition.y > end)
+                    scroller.ScrollPercentY(1f);
+            }
+        }
+
+        /// <summary>
+        ///     Place of a list (local y of its contents) putting a row of banners where the first row is when the list is
+        ///     at its start. From the places of the banners: the pictures of a banner do not give its height well.
+        /// </summary>
+        private static float TopPlace(Scroller scroller, float rowY, float firstRowY)
+        {
+            return scroller.GetYBounds().min + ((firstRowY - rowY) / scroller.Inner.lossyScale.y);
+        }
+
+        private static void ScrollTo(Scroller scroller, UiElement selection)
+        {
+            var bounds = scroller.GetYBounds();
+            var view = View(scroller);
+            if (bounds.Width < 0.0001f || view.size.y <= 0f) return;
+
+            var (bottom, top) = Extent(selection);
+
+            // Not wholly seen: the list scrolls to put it at the top (up to the end of the list). Moving the content up
+            // (its local y up) shows what is below.
+            if (top <= view.max.y - ScrollMargin && bottom >= view.min.y + ScrollMargin) return;
+
+            var scale = scroller.Inner.lossyScale.y;
+            if (scale <= 0f) return;
+
+            // A role banner: at the place of the first row; another button: its top at the top of the list.
+            var before = scroller.Inner.localPosition.y;
+            var panel = selection.GetComponentInParent<MatchInfoRolePanel>();
+            var wanted = before - ((top - (view.max.y - ScrollMargin)) / scale);
+            if (panel)
+            {
+                var firstRow = scroller.Inner.GetComponentsInChildren<MatchInfoRolePanel>(false).Max(x => x.transform.position.y);
+                wanted = TopPlace(scroller, panel!.transform.position.y, firstRow);
+            }
+
+            var target = Mathf.Clamp(wanted, bounds.min, bounds.max);
+            if (Mathf.Approximately(target, before)) return;
+
+            scroller.ScrollPercentY(bounds.ReverseLerp(target));
+            Info($"[GuidePad] {selection.name} selected: list {scroller.name} from {before:0.##} to {target:0.##} (wanted {wanted:0.##}), " +
+                 $"bounds {bounds.min:0.##}-{bounds.max:0.##}, view {view.min.y:0.##}-{view.max.y:0.##}, button {bottom:0.##}-{top:0.##}, scale {scale:0.##}, now {scroller.Inner.localPosition.y:0.##}"); // Development Debug Log
         }
     }
 }

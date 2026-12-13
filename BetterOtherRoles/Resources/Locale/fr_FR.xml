@@ -15,8 +15,13 @@
   <string name="BetterOtherRoles.Options.Groups.Dev">Options de dév.</string>
   <string name="BetterOtherRoles.Option.Dev.TestMode">Debug Mode (moins de 4 joueurs, pas de fin de partie)</string>
   <string name="BetterOtherRoles.Debug.Menu.Keybind">Ouvrir le menu Debug</string>
-  <string name="BetterOtherRoles.Zoom.Out">Dézoomer (mort)</string>
+  <string name="BetterOtherRoles.Zoom.Toggle">Zoom (+/-) (mort)</string>
   <string name="BetterOtherRoles.Zoom.In">Zoomer (mort)</string>
+  <string name="BetterOtherRoles.Guide.Back">Guide des rôles : retour</string>
+  <string name="BetterOtherRoles.Pad.RoleTab">Onglet du rôle</string>
+  <string name="BetterOtherRoles.Pad.Chat">Chat</string>
+  <string name="BetterOtherRoles.Pad.TaskList">Liste des tâches</string>
+  <string name="BetterOtherRoles.Pad.Guide">Guide des rôles</string>
   <string name="BetterOtherRoles.Spectator.Camera.Previous">Suivre le joueur précédent</string>
   <string name="BetterOtherRoles.Spectator.Camera.Next">Suivre le joueur suivant</string>
   <string name="BetterOtherRoles.Spectator.Camera.Self">Revenir sur soi</string>
@@ -445,6 +450,8 @@
   <string name="BetterOtherRoles.Role.Portalmaker.TabDescription">Placez deux portails : après la prochaine réunion, tout le monde peut les emprunter, et vous savez qui l'a fait</string>
   <string name="BetterOtherRoles.Role.PortalmakerPlace">Placer un portail</string>
   <string name="BetterOtherRoles.Role.PortalUse">Utiliser le portail</string>
+  <string name="BetterOtherRoles.Role.PortalUse1">Utiliser le portail 1</string>
+  <string name="BetterOtherRoles.Role.PortalUse2">Utiliser le portail 2</string>
   <string name="BetterOtherRoles.Role.Portalmaker.LogTitle">Journal des portails :</string>
   <string name="BetterOtherRoles.Role.Portalmaker.LogTime">il y a {0} s : </string>
   <string name="BetterOtherRoles.Role.Portalmaker.LogUsed">{0} a emprunté le portail</string>

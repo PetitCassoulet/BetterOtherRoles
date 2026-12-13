@@ -365,6 +365,22 @@ public static class BorDebugActions
 
         if (player.Data.Role.CanUseKillButton)
             player.SetKillTimer(0f);
+
+        ResetUseCooldowns();
+    }
+
+    // The objects of the use button with a cooldown of their own: ladders, ziplines (The Fungle), portals.
+    private static void ResetUseCooldowns()
+    {
+        var ladders = UnityEngine.Object.FindObjectsOfType<Ladder>();
+        var ziplines = UnityEngine.Object.FindObjectsOfType<ZiplineConsole>();
+        foreach (var ladder in ladders)
+            ladder.CoolDown = 0f;
+        foreach (var zipline in ziplines)
+            zipline.CoolDown = 0f;
+
+        Roles.BorPortalUse.Reset();
+        Info($"[Cooldowns] Use button cooldowns reset: {ladders.Count} ladders, {ziplines.Count} ziplines, portals"); // Development Debug Log
     }
 
     /// <summary>

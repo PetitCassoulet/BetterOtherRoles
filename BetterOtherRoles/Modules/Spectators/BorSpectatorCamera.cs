@@ -11,11 +11,12 @@ namespace BetterOtherRoles.Modules.Spectators;
 
 /// <summary>
 ///     Camera keys of a spectator in the game (TOU-Mira 1.7.9 SpectatorRole.Update and SpectatorCamPatch, keys of
-///     <see cref="BorKeybinds"/>, changed in Remap Controls): previous / next player followed by the camera (J / L, the
-///     spectators left out), back on itself (K), interface hidden or shown (I), camera fixed on its target or smooth as in
-///     the game (F1). Only for a spectator, on the ship, out of meetings, chat closed. Back to normal at each game.
-///     A spectator is seen by the other spectators only. J, L and I also hide its ghost, for everyone
-///     (<see cref="HiddenRpc"/>); K shows it again.
+///     <see cref="BorKeybinds"/>, changed in Remap Controls): previous / next player followed by the camera (J / L, left /
+///     right on the D-pad, the spectators left out), back on itself (K, down), whole interface hidden or shown (I, up),
+///     camera fixed on its target or smooth as in the game (M, Y). Only for a spectator, on the ship, out of meetings,
+///     chat closed. Back to normal at each game.
+///     A spectator is seen by the other spectators only. J, L and hiding the interface also hide its ghost, for everyone
+///     (<see cref="HiddenRpc"/>); K and showing the interface show it again.
 ///     The mode of the camera is written under the ping (<see cref="Patches.Misc.PingTrackerPatches"/>).
 /// </summary>
 [HarmonyPatch]
@@ -107,9 +108,7 @@ public static class BorSpectatorCamera
         var local = PlayerControl.LocalPlayer;
         Info($"[SpectatorCam] Back on self, ghost hidden {Hidden.Contains(local.PlayerId)} (shown again if hidden)");
         HudManager.Instance.PlayerCam.SetTarget(local);
-        // On the local player. Not Send(LocalPlayer, value): a PlayerControl converts to bool (Unity), so the call goes
-        // to Send(data, immediately) and the value sent is always true.
-        if (Hidden.Contains(local.PlayerId)) Rpc<HiddenRpc>.Instance.Send(false);
+        ShowSelf();
     }
 
     // The ghost of the spectator hidden, when it is not already.
@@ -124,10 +123,23 @@ public static class BorSpectatorCamera
     {
         if (!CanUse()) return;
 
-        HideSelf();
         _hudHidden = !_hudHidden;
         Info($"[SpectatorCam] Interface hidden: {_hudHidden}");
+        // The ghost hidden with the interface, shown again with it.
+        if (_hudHidden)
+            HideSelf();
+        else
+            ShowSelf();
         HudManager.Instance.SetHudActive(!_hudHidden);
+    }
+
+    // The ghost of the spectator shown again, when it is hidden. On the local player: not Send(LocalPlayer, value)
+    // (a PlayerControl converts to bool in Unity, so the call goes to Send(data, immediately) and always sends true).
+    private static void ShowSelf()
+    {
+        if (Hidden.Contains(PlayerControl.LocalPlayer.PlayerId))
+            Info("[SpectatorCam] Own ghost shown again for the spectators (RPC sent)");
+        if (Hidden.Contains(PlayerControl.LocalPlayer.PlayerId)) Rpc<HiddenRpc>.Instance.Send(false);
     }
 
     private static void ToggleFixed()
@@ -145,6 +157,7 @@ public static class BorSpectatorCamera
         Info($"[SpectatorCam] Ship start: camera reset (fixed {_fixed}, interface hidden {_hudHidden}, {Hidden.Count} hidden ghosts cleared)");
         _fixed = false;
         _hudHidden = false;
+        HiddenObjects.Clear();
         Hidden.Clear();
     }
 
@@ -201,6 +214,79 @@ public static class BorSpectatorCamera
         if (!_fixed || !__instance.Target || __instance.Locked || !BorSpectators.IsSpectator(PlayerControl.LocalPlayer ? PlayerControl.LocalPlayer.Data : null)) return;
 
         __instance.centerPosition = (Vector2)__instance.Target.transform.position + __instance.Offset;
+    }
+
+    // What the interface key hid besides what SetHudActive hides, shown again with the interface.
+    private static readonly List<GameObject> HiddenObjects = [];
+
+    // The bar of the tasks done (no field of the HUD holds it).
+    private static ProgressTracker? _progressTracker;
+
+    /// <summary>
+    ///     The whole interface hidden with the interface key: SetHudActive leaves the buttons at the top (chat, settings,
+    ///     map, guide, zoom, Debug), the tabs and some buttons of a ghost; hidden each frame (the game shows some of them
+    ///     again), shown again in meetings and once the interface is shown.
+    /// </summary>
+    [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
+    [HarmonyPostfix]
+    public static void HudUpdatePostfix(HudManager __instance)
+    {
+        if (!_hudHidden || !CanUse())
+        {
+            ShowHiddenObjects();
+            return;
+        }
+
+        foreach (var target in ObjectsToHide(__instance))
+        {
+            if (!target || !target!.activeSelf) continue;
+
+            target.SetActive(false);
+            if (!HiddenObjects.Contains(target))
+                HiddenObjects.Add(target);
+        }
+    }
+
+    private static IEnumerable<GameObject?> ObjectsToHide(HudManager hud)
+    {
+        // The group at the top right: chat, settings, friends.
+        var chat = hud.Chat ? hud.Chat.chatButton : null;
+        yield return chat && chat!.transform.parent ? chat.transform.parent.gameObject : null;
+        yield return Patches.Misc.ButtonGroupPatches.Frame;
+        // The bar of the tasks done at the top left.
+        if (!_progressTracker)
+        {
+            _progressTracker = hud.GetComponentInChildren<ProgressTracker>(true);
+            Info($"[SpectatorCam] Bar of the tasks found: {(bool)_progressTracker}"); // Development Debug Log
+        }
+
+        yield return _progressTracker ? _progressTracker!.gameObject : null;
+        yield return hud.MapButton ? hud.MapButton.gameObject : null;
+        yield return hud.MatchInfoButton ? hud.MatchInfoButton.gameObject : null;
+        yield return Display.BorZoom.Button;
+        yield return Patches.Misc.TestModePatches.DebugButton;
+        yield return hud.TaskPanel ? hud.TaskPanel.gameObject : null;
+        var roleTab = MiraAPI.Patches.Roles.HudManagerPatches.RoleTab;
+        yield return roleTab ? roleTab!.gameObject : null;
+        yield return hud.AbilityButton ? hud.AbilityButton.gameObject : null;
+        yield return hud.UseButton ? hud.UseButton.gameObject : null;
+        yield return hud.PetButton ? hud.PetButton.gameObject : null;
+        foreach (var button in MiraAPI.Hud.CustomButtonManager.Buttons)
+            yield return button.Button ? button.Button!.gameObject : null;
+    }
+
+    private static void ShowHiddenObjects()
+    {
+        if (HiddenObjects.Count == 0) return;
+
+        Info($"[SpectatorCam] Interface shown again: {HiddenObjects.Count} hidden objects shown"); // Development Debug Log
+        foreach (var target in HiddenObjects)
+        {
+            if (target)
+                target.SetActive(true);
+        }
+
+        HiddenObjects.Clear();
     }
 
     // The interface hidden by the spectator stays hidden when the game shows it again.

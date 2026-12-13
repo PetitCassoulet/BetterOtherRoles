@@ -26,11 +26,17 @@ public static class BorDebugMenu
     private static readonly Color CommonTaskColor = new Color32(250, 217, 52, 255);
     private static readonly Color LongTaskColor = new Color32(255, 150, 50, 255);
 
+    private static int _toggleFrame = -1;
+
     /// <summary>
     ///     Opens the list of actions, or closes the menu when it is open (keybind <see cref="Keybinds.BorKeybinds.DebugMenu"/>).
     /// </summary>
     public static void Toggle()
     {
+        // Once a frame: MiraAPI and the controller keys (BorPadKeys, menu open) may both ask for it.
+        if (Time.frameCount == _toggleFrame) return;
+
+        _toggleFrame = Time.frameCount;
         Info($"[Debug] Debug menu toggled (open: {BorPhoneMenu.Current != null})");
         if (BorPhoneMenu.Current is { } menu)
         {
